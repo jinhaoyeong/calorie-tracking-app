@@ -29,7 +29,9 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
   const food = findFood(selectedId, customFoods);
   const prediction = result.predictions.find((p) => p.foodId === selectedId);
   const openFood = result.openFood && selectedId === top.foodId ? result.openFood : null;
-  const name = openFood?.name ?? food?.name ?? prediction?.name ?? selectedId;
+  const mixedPlate = result.meal?.foodId === 'mixed_plate' && selectedId === top.foodId;
+  const listedFoods = mixedPlate ? result.parts.map((part) => part.name).join(', ') : '';
+  const name = mixedPlate ? 'Mixed plate' : (openFood?.name ?? food?.name ?? prediction?.name ?? selectedId);
   const isTop = selectedId === top.foodId;
   const scanNutrition = selectedId === top.foodId ? result.partNutrition ?? undefined : undefined;
   const caloriesUnknown = Boolean(openFood) && (result.caloriesUnknown || !food);
@@ -70,9 +72,12 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
 
         <div className="result__match">
           <div className="result__titles">
-            <p className="result__eyebrow">{isTop ? 'Best match' : 'Your choice'}</p>
+            <p className="result__eyebrow">{mixedPlate ? 'Foods on the plate' : isTop ? 'Best match' : 'Your choice'}</p>
             <h1 className="result__name">{name}</h1>
-            {food?.localName && food.localName !== food.name && !openFood && <p className="result__local">{food.localName}</p>}
+            {mixedPlate && listedFoods && <p className="result__local">{listedFoods}</p>}
+            {food?.localName && food.localName !== food.name && !openFood && !mixedPlate && (
+              <p className="result__local">{food.localName}</p>
+            )}
             {openFood && (
               <p className="result__local">
                 {[
@@ -94,7 +99,7 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           </div>
         </div>
 
-        {openFood && (
+        {(openFood || mixedPlate) && (
           <p className="result__calories">
             {result.partKcal !== null ? `${Math.round(result.partKcal)} kcal` : 'Calories unknown'}
             {result.partNote ? ` · ${result.partNote}` : ''}
@@ -109,7 +114,7 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
                 <li key={part.id}>
                   <span>{part.name}</span>
                   <span className="num">
-                    {part.serving}
+                    {part.serving} · {Math.round(part.energyKcal)} kcal
                   </span>
                 </li>
               ))}
@@ -123,7 +128,9 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           </div>
         )}
 
-        {prediction ? (
+        {mixedPlate ? (
+          <p className="result__meal-reason">Each food is listed on its own. Calories use a standard serving for each one.</p>
+        ) : prediction ? (
           <div className={`confidence${lowConfidence ? ' confidence--low' : ''}`}>
             <div className="confidence__head">
               <span className="confidence__pill num">

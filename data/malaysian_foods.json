@@ -1438,6 +1438,74 @@
       "aliases": ["char siu aglio olio", "aglio olio char siew"]
     },
     {
+      "id": "mixed_plate",
+      "name": "Mixed plate",
+      "local_name": "Hidangan campur",
+      "description": "Several foods on one plate, each counted with its own standard serving",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 pinggan",
+        "grams": 450
+      },
+      "energy_kcal": 797,
+      "carbohydrate_g": 95,
+      "protein_g": 30,
+      "fat_g": 33,
+      "aliases": ["mixed plate", "hawker plate", "nasi campur plate"]
+    },
+    {
+      "id": "coleslaw",
+      "name": "Coleslaw",
+      "local_name": "Coleslaw",
+      "description": "Cabbage and carrot slaw, one side",
+      "category": "mains",
+      "serving": {
+        "label": "1 side",
+        "local_label": "1 hidangan",
+        "grams": 80
+      },
+      "energy_kcal": 80,
+      "carbohydrate_g": 8,
+      "protein_g": 1,
+      "fat_g": 4.9,
+      "aliases": ["slaw", "cabbage slaw"]
+    },
+    {
+      "id": "cake_slice",
+      "name": "Cake",
+      "local_name": "Kek",
+      "description": "Sponge cake slice with cream",
+      "category": "kuih",
+      "serving": {
+        "label": "1 slice",
+        "local_label": "1 potong",
+        "grams": 70
+      },
+      "energy_kcal": 210,
+      "carbohydrate_g": 28,
+      "protein_g": 4,
+      "fat_g": 9,
+      "aliases": ["cake slice", "sponge cake"]
+    },
+    {
+      "id": "strawberry_pastry",
+      "name": "Strawberry pastry",
+      "local_name": "Pastri strawberi",
+      "description": "Cream pastry topped with strawberry",
+      "category": "kuih",
+      "serving": {
+        "label": "1 piece",
+        "local_label": "1 biji",
+        "grams": 75
+      },
+      "energy_kcal": 220,
+      "carbohydrate_g": 26,
+      "protein_g": 4,
+      "fat_g": 11,
+      "aliases": ["strawberry cake", "fruit pastry"]
+    },
+    {
       "id": "bubur_cha_cha",
       "name": "Bubur cha cha",
       "local_name": "Bubur cha cha",
