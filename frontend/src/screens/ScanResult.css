@@ -191,6 +191,33 @@
   text-transform: uppercase;
 }
 
+.result__parts {
+  margin-top: 14px;
+}
+
+.result__part-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.result__part-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+
+.result__part-total,
+.result__meal-reason {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .result__log {
   margin-top: 16px;
 }

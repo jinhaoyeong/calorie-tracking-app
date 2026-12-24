@@ -21,6 +21,7 @@ from .classifier import (
     RecognitionError,
     load_classifier,
 )
+from .components import ComponentDetector, meal_nutrition, name_meal
 from .config import Settings, load_settings
 from .imaging import ImageRejected, decode_upload
 from .nutrition import NutritionDatabase
@@ -44,6 +45,7 @@ def create_app(
     settings = settings or load_settings()
     nutrition = nutrition or NutritionDatabase.from_file(settings.foods_path)
     classifier = classifier or select_classifier(settings, nutrition)
+    components = ComponentDetector(settings.model_dir)
 
     app = FastAPI(title="Pinggan API", version="0.1.0")
     if settings.cors_origins:
@@ -86,8 +88,16 @@ def create_app(
             min_side=settings.min_image_side,
         )
         ranked, inference_ms = await run_in_threadpool(_timed_predict, classifier, picture)
+        parts = await run_in_threadpool(components.detect, picture)
+        named = name_meal(parts, ranked[0].food_id if ranked else None)
+        if named["food_id"]:
+            ranked = _prefer_named(ranked, named["food_id"])
 
         top = ranked[0]
+        part_nutrition = meal_nutrition(parts)
+        # If no parts were seen, keep the dish-model nutrition so existing scan
+        # clients still get a serving. When parts were seen, calories come from those parts.
+        dish_nutrition = nutrition.get(top.food_id) if (named["supported"] or not parts) else None
         return {
             "predictions": [
                 {
@@ -98,10 +108,13 @@ def create_app(
                 }
                 for p in ranked[:TOP_K]
             ],
-            "low_confidence": top.confidence < settings.confidence_threshold,
+            "low_confidence": top.confidence < settings.confidence_threshold or (bool(parts) and not named["supported"]),
             "confidence_threshold": settings.confidence_threshold,
-            # None when the predicted class has no entry in the nutrition database.
-            "nutrition": nutrition.get(top.food_id),
+            "parts": [part.as_dict() for part in parts],
+            "meal": named,
+            # Part servings when parts were seen; otherwise the named dish serving.
+            "nutrition": _nutrition_payload(dish_nutrition, part_nutrition),
+            "part_nutrition": part_nutrition,
             "model": {
                 "name": classifier.info.name,
                 "architecture": classifier.info.architecture,
@@ -125,6 +138,34 @@ def select_classifier(settings: Settings, nutrition: NutritionDatabase) -> Class
         log.info("Recognising dishes with Claude (%s).", settings.claude_model)
         return ClaudeClassifier(nutrition, model=settings.claude_model)
     return load_classifier(settings.model_dir, nutrition.scan_ids)
+
+
+def _prefer_named(ranked: list[Prediction], food_id: str) -> list[Prediction]:
+    chosen = next((item for item in ranked if item.food_id == food_id), None)
+    if chosen is None:
+        chosen = Prediction(food_id, max((item.confidence for item in ranked), default=0.5))
+    rest = [item for item in ranked if item.food_id != food_id]
+    return [chosen, *rest]
+
+
+def _nutrition_payload(dish: dict | None, parts: dict | None) -> dict | None:
+    if parts is None:
+        return dish
+    payload = dict(dish or {})
+    if dish is not None:
+        payload["id"] = dish["id"]
+    payload["energy_kcal"] = parts["energy_kcal"]
+    payload["carbohydrate_g"] = parts["carbohydrate_g"]
+    payload["protein_g"] = parts["protein_g"]
+    payload["fat_g"] = parts["fat_g"]
+    payload["basis"] = parts["basis"]
+    payload["amount_measured"] = False
+    payload["note"] = parts["note"]
+    if dish is not None:
+        payload["id"] = dish["id"]
+        payload["name"] = dish["name"]
+        payload["serving"] = dish["serving"]
+    return payload
 
 
 def _timed_predict(classifier: Classifier, picture: Image.Image) -> tuple[list[Prediction], float]:

@@ -14,7 +14,7 @@ import {
 } from '../lib/diary';
 import { formatGrams, formatKcal } from '../lib/format';
 import { makeThumbnail } from '../lib/image';
-import type { Addon, Food, MealType, Sweetness } from '../lib/types';
+import type { Addon, Food, MealType, Nutrients, Sweetness } from '../lib/types';
 import { useProfile } from '../state/AppState';
 import { useToast } from '../state/Toast';
 import { MealPicker, Segmented, ServingStepper, Switch } from './Controls';
@@ -31,11 +31,13 @@ interface Props {
   photo?: Blob;
   /** Add-ons the scan saw on the plate, ticked to start with. */
   initialAddons?: string[];
+  /** Part-based scan totals. Used instead of the dish serving when the photo listed parts. */
+  scanNutrition?: Nutrients;
 }
 
 const SWEETNESS_OPTIONS = (Object.keys(SWEETNESS) as Sweetness[]).map((value) => ({ value, label: SWEETNESS[value].label }));
 
-export function LogFood({ food, date, initialMeal, source, confidence, photo, initialAddons = [] }: Props) {
+export function LogFood({ food, date, initialMeal, source, confidence, photo, initialAddons = [], scanNutrition }: Props) {
   const { entries, target, preferences, setPreferences, addEntry, removeEntry } = useProfile();
   const navigate = useNavigate();
   const toast = useToast();
@@ -48,7 +50,7 @@ export function LogFood({ food, date, initialMeal, source, confidence, photo, in
   const availableAddons = addonsFor(food);
   const chosen: Addon[] = availableAddons.filter((a) => selectedAddons.includes(a.id));
   const spotted = availableAddons.some((a) => initialAddons.includes(a.id));
-  const perServing = servingNutrients(food, chosen, sweetness);
+  const perServing = scanNutrition ?? servingNutrients(food, chosen, sweetness);
   const portion = nutrientsFor(perServing, servings);
 
   const eatenKcal = sumNutrients(entriesOn(entries, date)).energyKcal;
@@ -72,6 +74,7 @@ export function LogFood({ food, date, initialMeal, source, confidence, photo, in
       sweetness: food.sugarG ? sweetness : undefined,
       confidence,
       photo: thumbnail,
+      perServing: scanNutrition,
     });
     addEntry(entry);
     toast({
