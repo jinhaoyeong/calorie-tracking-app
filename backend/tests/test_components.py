@@ -37,8 +37,24 @@ def test_part_calories_use_standard_servings_and_say_so():
     assert "standard serving" in nutrition["note"]
 
 
+def test_named_nasi_lemak_uses_the_dish_serving_plus_one_visible_lauk():
+    from app.main import _meal_calories
+
+    dish = {"id": "nasi_lemak", "name": "Nasi lemak", "energy_kcal": 389, "carbohydrate_g": 46, "protein_g": 11, "fat_g": 18, "serving": {"label": "1 packet"}}
+    payload = _meal_calories(dish, [part("rice"), part("sambal"), part("fried_chicken")], "nasi_lemak")
+    assert payload is not None
+    assert payload["energy_kcal"] == 389 + 290
+    rendang_only = _meal_calories(
+        {"id": "rendang", "name": "Rendang", "energy_kcal": 282, "carbohydrate_g": 8, "protein_g": 22, "fat_g": 18, "serving": {"label": "1 serving"}},
+        [part("rendang")],
+        "rendang",
+    )
+    assert rendang_only is not None
+    assert rendang_only["energy_kcal"] == 282
+
+
 def test_noodles_and_flatbread_name_their_dishes():
-    assert name_meal([part("noodles"), part("rice"), part("sambal")])["food_id"] in {
+    assert name_meal([part("noodles"), part("rice"), part("sambal")], "laksa", 0.9)["food_id"] in {
         "char_kuey_teow",
         "mee_goreng_mamak",
         "laksa",

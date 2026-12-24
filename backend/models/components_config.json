@@ -34,5 +34,5 @@
     0.225
   ],
   "output": "logits",
-  "threshold": 0.32
+  "threshold": 0.35
 }

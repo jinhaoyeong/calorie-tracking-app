@@ -184,7 +184,7 @@ class ComponentDetector:
         self.model_dir = model_dir
         self.session = None
         self.labels: list[str] = []
-        self.threshold = 0.32
+        self.threshold = 0.35
         model_path = model_dir / COMPONENT_MODEL
         config_path = model_dir / COMPONENT_CONFIG
         if model_path.exists() and config_path.exists():
@@ -192,7 +192,7 @@ class ComponentDetector:
 
             config = json.loads(config_path.read_text(encoding="utf-8"))
             self.labels = [str(label) for label in config["labels"]]
-            self.threshold = float(config.get("threshold", 0.32))
+            self.threshold = float(config.get("threshold", 0.35))
             self.mean = np.asarray(config.get("mean", [0.485, 0.456, 0.406]), dtype=np.float32)
             self.std = np.asarray(config.get("std", [0.229, 0.224, 0.225]), dtype=np.float32)
             self.input_size = int(config.get("input_size", 224))
@@ -204,26 +204,45 @@ class ComponentDetector:
         # Visual cues only refine a loaded component model. Without that model,
         # a plain test image must not invent plate parts.
         visual = visual_scores(image) if self.session is not None else {}
-        merged: dict[str, float] = {}
-        for key, value in scores.items():
-            merged[key] = max(merged.get(key, 0.0), value)
-        staples = ("noodles", "flatbread", "thosai", "satay")
-        staple_seen = any(scores.get(key, 0.0) >= self.threshold for key in staples)
-        for key, value in visual.items():
-            # Pale thosai, roti or noodles can look like rice. Do not let colour
-            # cues invent nasi lemak sides on those plates.
-            if staple_seen and key in {"rice", "sambal", "peanuts", "rendang", "ikan_bilis"}:
-                continue
-            merged[key] = max(merged.get(key, 0.0), value)
-
         # A nearly flat test image is not a plate of food.
         if _is_flat(image):
             return []
 
-        # A plate of rendang is reddish-brown; do not also call that sauce sambal
-        # unless rice is clearly present.
-        if merged.get("rice", 0) < 0.35 and merged.get("rendang", 0) >= 0.45:
-            merged["sambal"] = min(merged.get("sambal", 0.0), 0.2)
+        merged: dict[str, float] = dict(scores)
+        # Colour cues may confirm a weak model score. They must not invent a part
+        # the model did not see, because sambal, rendang and oily highlights look alike.
+        for key, value in visual.items():
+            model_score = scores.get(key, 0.0)
+            if model_score >= 0.28:
+                merged[key] = max(model_score, min(value, model_score + 0.15))
+
+        # Fried chicken and rendang are different lauk. Keep both only when the
+        # model is confident about each one.
+        if merged.get("fried_chicken", 0) >= 0.55 and scores.get("rendang", 0) < 0.55:
+            merged["rendang"] = 0.0
+        if merged.get("rendang", 0) >= 0.55 and scores.get("fried_chicken", 0) < 0.55:
+            merged["fried_chicken"] = 0.0
+
+        rice_plate = scores.get("rice", 0) >= 0.70 or (
+            scores.get("rice", 0) >= 0.35 and scores.get("sambal", 0) >= 0.35
+        )
+        # On a rice plate the model often misses egg, sambal and cucumber.
+        # Confirm those from colour only when rice itself is already detected.
+        if rice_plate:
+            for key, floor in (("sambal", 0.38), ("egg", 0.55), ("cucumber", 0.45), ("peanuts", 0.40)):
+                if visual.get(key, 0) >= floor:
+                    merged[key] = max(merged.get(key, 0.0), 0.5)
+        if scores.get("egg", 0) < 0.40 and merged.get("egg", 0) < 0.50:
+            merged["egg"] = 0.0
+        if scores.get("peanuts", 0) < 0.40 and merged.get("peanuts", 0) < 0.50:
+            merged["peanuts"] = 0.0
+        if scores.get("ikan_bilis", 0) < 0.40:
+            merged["ikan_bilis"] = 0.0
+        if not rice_plate:
+            if scores.get("sambal", 0) < 0.35:
+                merged["sambal"] = 0.0
+            if scores.get("cucumber", 0) < 0.35:
+                merged["cucumber"] = 0.0
 
         parts = []
         for key, confidence in sorted(merged.items(), key=lambda item: -item[1]):
@@ -274,7 +293,7 @@ def visual_scores(image: Image.Image) -> dict[str, float]:
     val = peak / 255.0
 
     rice = float(((val > 0.68) & (sat < 0.25) & (red > 140)).mean())
-    sambal = float(((red > 130) & (green < 115) & (blue < 95) & (red > green * 1.3) & (sat > 0.32) & (val > 0.32)).mean())
+    sambal = float(((red > 105) & (green < 120) & (blue < 100) & (red > green * 1.15) & (red > blue * 1.2) & (sat > 0.28) & (val > 0.22)).mean())
     cucumber = float(
         ((green > 85) & (green > red * 1.04) & (green > blue * 1.02) & (sat > 0.12) & (sat < 0.72) & (val > 0.22) & (val < 0.88)).mean()
     )
@@ -301,7 +320,7 @@ def visual_scores(image: Image.Image) -> dict[str, float]:
     return scores
 
 
-def name_meal(parts: list[DetectedPart], dish_hint: str | None = None) -> dict[str, Any]:
+def name_meal(parts: list[DetectedPart], dish_hint: str | None = None, hint_confidence: float = 0.0) -> dict[str, Any]:
     """Name the meal only when the detected parts support that dish."""
     present = {part.id: part.confidence for part in parts}
     rice = present.get("rice", 0.0)
@@ -332,20 +351,21 @@ def name_meal(parts: list[DetectedPart], dish_hint: str | None = None) -> dict[s
     # names unless ikan bilis, a clearer nasi lemak side, is also present.
     if dish_hint == "chicken_rice" and rice >= 0.40 and "ikan_bilis" not in present:
         return result("chicken_rice", "Rice and chicken are the main parts.")
-    if dish_hint == "nasi_goreng" and rice >= 0.40 and "sambal" not in present and "ikan_bilis" not in present:
+    if dish_hint == "nasi_goreng" and hint_confidence >= 0.95 and rice >= 0.40 and "ikan_bilis" not in present:
         return result("nasi_goreng", "The plate is fried rice.")
-    if dish_hint == "rendang" and rendang >= 0.45 and "ikan_bilis" not in present and "peanuts" not in present:
+    # Rendang with rice stays rendang unless the nasi lemak sides are actually present.
+    nasi_lemak_sides = [key for key in ("sambal", "ikan_bilis", "peanuts", "egg", "cucumber") if key in present]
+    if dish_hint == "rendang" and hint_confidence >= 0.75 and "rendang" in present and len(nasi_lemak_sides) < 2:
+        return result("rendang", "Rendang is the main part; nasi lemak sides are not clearly present.")
+    if rendang >= 0.55 and "rendang" in present and len(nasi_lemak_sides) < 2:
         return result("rendang", "Rendang is the main part; nasi lemak sides are not clearly present.")
 
-    nasi_lemak_sides = [key for key in sides if key != "cucumber"]
-    if rice >= 0.40 and nasi_lemak_sides and (len(sides) + len(lauk) >= 2):
+    if rice >= 0.40 and "sambal" in present and len(nasi_lemak_sides) >= 2:
         return result("nasi_lemak", "Rice is present with sambal or other nasi lemak sides.")
     if rice >= 0.40 and "chicken" in present:
         return result("chicken_rice", "Rice and chicken are the main parts.")
     if rendang >= 0.45:
         return result("rendang", "Rendang is the main part on the plate.")
-    if dish_hint and rice >= 0.35:
-        return result(dish_hint, "The dish model and the visible parts agree.")
     if parts:
         return result(None, "The visible parts do not support one of the scan dishes.")
     return result(None, "No parts were detected, so the meal is not named from the dish model alone.")

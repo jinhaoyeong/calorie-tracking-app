@@ -81,14 +81,14 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
                 <li key={part.id}>
                   <span>{part.name}</span>
                   <span className="num">
-                    {part.serving} · {Math.round(part.energyKcal)} kcal
+                    {part.serving}
                   </span>
                 </li>
               ))}
             </ul>
             {result.partKcal !== null && (
               <p className="result__part-total">
-                Parts total {Math.round(result.partKcal)} kcal. {result.partNote}
+                Meal total {Math.round(result.partKcal)} kcal. {result.partNote}
               </p>
             )}
             {result.meal && <p className="result__meal-reason">{result.meal.reason}</p>}
