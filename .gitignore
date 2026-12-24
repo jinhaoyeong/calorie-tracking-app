@@ -4,9 +4,10 @@ __pycache__/
 .pytest_cache/
 backend/.venv/
 
-# Model weights are large; keep them out of git (see backend/models/README.md)
-backend/models/*.onnx
-backend/models/model_config.json
+# Training photos stay out of git. The exported classifier is committed so the
+# default recognizer can load it (see backend/models/README.md).
+backend/data/train/
+backend/data/test/
 
 # Node
 node_modules/

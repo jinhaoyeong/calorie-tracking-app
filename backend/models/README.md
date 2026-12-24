@@ -1,22 +1,30 @@
 # Trained model
 
-Put the exported classifier here as two files:
+This folder ships the exported classifier:
 
 ```
 backend/models/model.onnx
 backend/models/model_config.json
 ```
 
+The default recognizer (`PINGGAN_RECOGNIZER=auto`) loads this ONNX model when both files
+are present. It does not fall back to the demo hasher in that case. Set
+`PINGGAN_RECOGNIZER=claude` only if you want to compare against Claude, or
+`PINGGAN_RECOGNIZER=demo` to force the placeholder classifier.
+
 While `model.onnx` is absent the API recognises dishes with Claude when `ANTHROPIC_API_KEY` is
 set, and otherwise runs a **demo classifier** whose predictions are placeholders (the app labels
-them as demo output). Once the model is here it takes priority; set `PINGGAN_RECOGNIZER=claude`
-to compare against Claude.
+them as demo output).
+
+The shipped weights are a MobileNetV3-Large fine-tuned on freely licensed Wikimedia Commons
+photos of the ten scan classes. Training notes and the held-out split are in
+[`TRAINING.md`](TRAINING.md). Photo credits are summarised in [`DATA.md`](DATA.md).
 
 ## model_config.json
 
 ```json
 {
-  "name": "MobileNetV3-Large",
+  "name": "MobileNetV3-Large Malaysian dishes",
   "architecture": "mobilenet_v3_large",
   "labels": [
     "nasi_lemak", "roti_canai", "chicken_rice", "char_kuey_teow", "mee_goreng_mamak",
@@ -53,6 +61,9 @@ torch.onnx.export(
     opset_version=17,
 )
 ```
+
+To retrain, run `python backend/train_food_classifier.py` after placing labeled photos in
+`backend/data/train/<food_id>/` and held-out photos in `backend/data/test/<food_id>/`.
 
 TensorFlow / Keras:
 

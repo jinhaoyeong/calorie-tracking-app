@@ -33,6 +33,23 @@ def test_health_reports_demo_mode_without_a_model(client):
     assert set(body["model"]["labels"]) == SUPPORTED
 
 
+def test_health_reports_onnx_when_the_shipped_model_is_present():
+    from pathlib import Path
+
+    from app.config import Settings
+
+    model_dir = Path(__file__).resolve().parents[1] / "models"
+    if not (model_dir / "model.onnx").exists():
+        import pytest
+
+        pytest.skip("exported model is not in this checkout")
+    client = TestClient(create_app(Settings(model_dir=model_dir)))
+    body = client.get("/api/health").json()
+    assert body["model"]["mode"] == "onnx"
+    assert body["model"]["architecture"] == "mobilenet_v3_large"
+    assert set(body["model"]["labels"]) == SUPPORTED
+
+
 def test_exactly_the_ten_proposal_classes_are_scan_ready(client):
     foods = client.get("/api/foods").json()["foods"]
     assert {f["id"] for f in foods if f.get("scan")} == SUPPORTED
