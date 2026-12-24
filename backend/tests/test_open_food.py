@@ -42,6 +42,14 @@ def test_readable_brand_is_named_and_colour_alone_is_not_a_brand():
     assert noisy.brand is None
 
 
+def test_spaghetti_is_pasta_not_a_malaysian_noodle_dish():
+    match = identify_from_evidence({"carbonara": 0.82}, "")
+    assert match is not None
+    assert match.food_type in {"pasta", "aglio olio"}
+    assert "mee goreng" not in match.name.lower()
+    assert match.food_id in {"pasta", "aglio_olio"}
+
+
 def test_fast_food_brand_needs_readable_text():
     match = identify_from_evidence({"cheeseburger": 0.84}, "BEMBOS como Bembos")
     assert match is not None

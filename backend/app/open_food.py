@@ -38,6 +38,9 @@ FOOD_CLASSES: dict[str, dict[str, Any]] = {
     "hot dog": {"food_type": "hot dog", "food_id": "hot_dog", "threshold": 0.40},
     "pizza": {"food_type": "pizza", "food_id": "pizza", "threshold": 0.40},
     "burrito": {"food_type": "burrito", "food_id": "burrito", "threshold": 0.45},
+    # Spaghetti plates score as carbonara. The threshold sits above the scores
+    # Malaysian noodle, rice and roti photos reach, so pasta is not renamed mee goreng.
+    "carbonara": {"food_type": "pasta", "food_id": "pasta", "threshold": 0.68},
 }
 
 # Brands are named only when OCR reads them. Colour is never used as brand evidence.
@@ -70,6 +73,7 @@ FLAVOR_WORDS = {
 }
 
 ICE_CREAM_WORDS = ("ice cream", "icecream", "icecreams", "ice-cream", "gelato")
+CHAR_SIEW_WORDS = ("char siew", "char siu", "charsiew", "charsiu", "cha siu", "char sui")
 
 NUTRITION_BY_FLAVOR = {
     "chocolate": "chocolate_ice_cream",
@@ -187,7 +191,10 @@ def identify_from_evidence(
     if chosen_label:
         food_type = str(FOOD_CLASSES[chosen_label]["food_type"])
         food_id = str(FOOD_CLASSES[chosen_label]["food_id"])
-    elif ice_cream_text or (brand_kind == "ice cream"):
+    elif ice_cream_text or (
+        brand_kind == "ice cream"
+        and (scores.get("ice cream", 0) >= 0.12 or brand in {"Magnum", "Cornetto", "Wall's", "Nestlé", "Häagen-Dazs", "Ben & Jerry's"})
+    ):
         food_type = "ice cream"
         food_id = "ice_cream"
         confidence = max(confidence, 0.62 if ice_cream_text else 0.58)
@@ -195,6 +202,29 @@ def identify_from_evidence(
         food_type = "cheeseburger"
         food_id = "cheeseburger"
         confidence = max(confidence, scores.get("cheeseburger", 0.0), 0.55)
+
+    if brand_kind == "ice cream" and food_type != "ice cream":
+        brand = None
+        brand_kind = None
+    if brand_kind == "fast food" and food_type not in {"cheeseburger", "hot dog", "pizza", "burrito"}:
+        brand = None
+        brand_kind = None
+
+    char_siew = any(word in normalised for word in CHAR_SIEW_WORDS)
+    if food_type == "pasta" and image is not None and not char_siew:
+        char_siew = char_siew_on_pasta(image)
+    if food_type == "pasta":
+        if looks_like_aglio_olio(image) if image is not None else True:
+            food_type = "aglio olio"
+            food_id = "aglio_olio"
+        if char_siew:
+            food_type = f"char siew {food_type}"
+            food_id = "char_siew_aglio_olio" if food_id == "aglio_olio" else "char_siew_pasta"
+            flavor = "char siew"
+    elif char_siew and food_type is None:
+        food_type = "char siew"
+        food_id = "char_siew"
+        confidence = max(confidence, 0.6)
 
     if food_type is None:
         return None
@@ -206,7 +236,9 @@ def identify_from_evidence(
     if food_type == "ice cream" and flavor:
         food_id = NUTRITION_BY_FLAVOR.get(flavor, "ice_cream")
 
-    name = _display_name(brand, flavor, food_type)
+    name = _display_name(brand, flavor if food_type == "ice cream" else None, food_type)
+    if food_type.startswith("char siew"):
+        name = food_type[:1].upper() + food_type[1:]
     reasons = []
     if chosen_label:
         reasons.append(f"The photo looks like {food_type}.")
@@ -214,9 +246,11 @@ def identify_from_evidence(
         reasons.append("The packaging or photo text says ice cream.")
     if flavor:
         reasons.append(f"The visible flavour is {flavor}.")
+    if char_siew:
+        reasons.append("Char siew is visible on the plate.")
     if brand:
         reasons.append(f"The readable brand is {brand}.")
-    else:
+    elif food_type == "ice cream" or brand_kind == "fast food":
         reasons.append("No brand name was readable, so only the food is named.")
     return OpenFoodMatch(
         food_id=food_id or "ice_cream",
@@ -227,6 +261,36 @@ def identify_from_evidence(
         confidence=min(0.99, max(confidence, 0.62 if (brand or ice_cream_text or flavor) else confidence)),
         reason=" ".join(reasons),
     )
+
+
+def looks_like_aglio_olio(image: Image.Image) -> bool:
+    """Pale oil-and-garlic spaghetti, not dark soy noodles or a creamy carbonara."""
+    sample = image.convert("RGB")
+    sample.thumbnail((240, 240))
+    arr = np.asarray(sample).astype(np.float32)
+    red, green, blue = arr[..., 0], arr[..., 1], arr[..., 2]
+    peak = arr.max(axis=2)
+    floor = arr.min(axis=2)
+    sat = np.where(peak == 0, 0, (peak - floor) / np.maximum(peak, 1))
+    val = peak / 255.0
+    pale = (val > 0.42) & (val < 0.95) & (sat > 0.08) & (sat < 0.62) & (red > 120) & (green > 95) & (blue < 170) & (red > blue)
+    dark = (val < 0.38) & (sat > 0.18) & (red > 40)
+    # A white plate is not a creamy sauce, so plate pixels are not used to reject aglio olio.
+    return float(pale.mean()) >= 0.04 and float(dark.mean()) < 0.22
+
+
+def char_siew_on_pasta(image: Image.Image) -> bool:
+    """Char siew slices on a pasta plate. Not used on rice plates, where sambal looks similar."""
+    sample = image.convert("RGB")
+    sample.thumbnail((240, 240))
+    arr = np.asarray(sample).astype(np.float32)
+    red, green, blue = arr[..., 0], arr[..., 1], arr[..., 2]
+    peak = arr.max(axis=2)
+    floor = arr.min(axis=2)
+    sat = np.where(peak == 0, 0, (peak - floor) / np.maximum(peak, 1))
+    val = peak / 255.0
+    meat = (red > 70) & (red < 190) & (green > 30) & (green < 120) & (blue < 90) & (red > green * 1.15) & (sat > 0.25) & (sat < 0.75) & (val > 0.22) & (val < 0.62)
+    return float(meat.mean()) >= 0.06
 
 
 def flavor_from_color(image: Image.Image) -> str | None:

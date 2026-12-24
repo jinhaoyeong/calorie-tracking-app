@@ -81,7 +81,11 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
                     : openFood.foodType === 'ice cream'
                       ? 'Flavour: not clear'
                       : null,
-                  openFood.brand ? `Brand: ${openFood.brand}` : 'Brand: not visible',
+                  openFood.foodType === 'ice cream' || openFood.brand
+                    ? openFood.brand
+                      ? `Brand: ${openFood.brand}`
+                      : 'Brand: not visible'
+                    : null,
                 ]
                   .filter(Boolean)
                   .join(' · ')}
