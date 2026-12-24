@@ -2,9 +2,10 @@
 
 The trained model (MobileNetV3, EfficientNet-B0 or ResNet50, whichever the comparison
 selects) is loaded from an ONNX export so the API does not depend on the training
-framework. Until a model is exported, Claude's vision recognises the dish when an
-Anthropic API key is configured (see vision.py); otherwise a clearly labelled demo
-classifier is used so the rest of the prototype can be exercised end to end.
+framework. When `model.onnx` is present it is the default recognizer. If the export is
+missing, Claude's vision recognises the dish when an Anthropic API key is configured
+(see vision.py); otherwise a clearly labelled demo classifier is used so the rest of
+the prototype can be exercised end to end.
 """
 
 from __future__ import annotations

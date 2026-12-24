@@ -1,0 +1,30 @@
+{
+  "name": "MobileNetV3-Large Malaysian dishes",
+  "architecture": "mobilenet_v3_large",
+  "labels": [
+    "nasi_lemak",
+    "roti_canai",
+    "chicken_rice",
+    "char_kuey_teow",
+    "mee_goreng_mamak",
+    "nasi_goreng",
+    "laksa",
+    "satay",
+    "rendang",
+    "thosai"
+  ],
+  "input_size": 224,
+  "layout": "NCHW",
+  "scale": 255.0,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "output": "logits"
+}

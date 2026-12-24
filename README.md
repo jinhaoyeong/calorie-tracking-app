@@ -7,12 +7,12 @@ Calorie and macro tracking for people who train, built around Malaysian food. Sn
 confirm what it is, adjust it the way you actually ordered it (+ telur mata, kurang manis), and
 see how it fits your calorie and protein targets.
 
-The camera recognises dishes in one of two ways. The trained model from the proposal knows ten
-classes: nasi lemak, roti canai, chicken rice, char kuey teow, mee goreng mamak, nasi goreng,
-laksa, satay, rendang and thosai. Until that model is exported, Claude's vision (Anthropic)
-recognises the photo against all 76 foods and drinks in the database and ticks the add-ons it can
-see on the plate. Anything can also be logged from the food list, your own foods, or a quick
-calorie entry. See [Food recognition](#food-recognition).
+The camera recognises dishes with the trained MobileNetV3-Large model shipped in
+`backend/models/`. It knows ten classes: nasi lemak, roti canai, chicken rice, char kuey teow,
+mee goreng mamak, nasi goreng, laksa, satay, rendang and thosai. If that export is removed,
+Claude's vision (Anthropic) can recognise the photo against all 76 foods and drinks in the
+database and tick the add-ons it can see on the plate. Anything can also be logged from the
+food list, your own foods, or a quick calorie entry. See [Food recognition](#food-recognition).
 
 It is built mobile-first as a web app so it can be tested on a phone now and wrapped as a native
 app later (see [Going native](#going-native)).
@@ -40,7 +40,7 @@ app later (see [Going native](#going-native)).
 | Accept a valid JPG/PNG photo | `frontend/src/lib/image.ts` (client check), `backend/app/imaging.py` (server check by file signature, size, decodability) |
 | Predicted class and confidence | `POST /api/predict` returns the top 3 classes; the result shows "% match", the 60% low-confidence threshold and alternatives |
 | Swap in MobileNetV3 / EfficientNet-B0 / ResNet50 | `backend/app/classifier.py` loads any ONNX export; see `backend/models/README.md` |
-| Working recognition before the model is trained | `backend/app/vision.py` asks Claude to pick from the food list (structured JSON), including visible add-ons |
+| Working recognition with the trained model | `backend/models/model.onnx` is loaded by default; `backend/app/vision.py` remains available if the export is removed and an Anthropic key is set |
 | Standard-serving nutrition database | `data/malaysian_foods.json`, shared by the API and the app |
 | Profile: age, sex, height, weight, activity, goal | Onboarding (`frontend/src/screens/Onboarding.tsx`), editable under Me |
 | Mifflin–St Jeor + activity multiplier target | `frontend/src/lib/energy.ts`; every step is shown on screen |
@@ -155,12 +155,10 @@ The repository deploys to Vercel as one project, configured in `vercel.json`:
 Import the GitHub repository in Vercel (leave the root directory as the repository root); every
 push to `main` then deploys to production.
 
-**Turn on recognition:** in the Vercel project, open **Settings → Environment Variables**, add
-`ANTHROPIC_API_KEY` with your key (Production and Preview), then redeploy (**Deployments → ⋯ →
-Redeploy**). Without the key the deployed API runs the demo classifier, and every scan shows a
-"Demo mode" notice. **Me → Food recognition** shows which recogniser is live. To serve the trained
-model there instead, add `onnxruntime` to the root `requirements.txt` and make the model files
-available to the function (they are git-ignored by default).
+**Turn on recognition:** the trained ONNX model is in `backend/models/`. Local `uvicorn` loads it
+automatically. The current Vercel function bundle still excludes `backend/models/` and does not
+install `onnxruntime`, so a Vercel deploy would keep using Claude when `ANTHROPIC_API_KEY` is set,
+or the demo classifier otherwise. **Me → Food recognition** shows which recogniser is live.
 
 ### Installing on a phone
 
@@ -184,8 +182,8 @@ the app itself, never photos or API responses.
 
 The API picks a recogniser when it starts (`PINGGAN_RECOGNIZER=auto`):
 
-1. **Trained model.** If `backend/models/model.onnx` exists, it is used. Export the selected
-   network to ONNX and add its config; step-by-step instructions for PyTorch and Keras are in
+1. **Trained model.** If `backend/models/model.onnx` exists, it is used. This checkout ships a
+   MobileNetV3-Large export for the ten scan classes. Retraining and export notes are in
    [`backend/models/README.md`](backend/models/README.md). No app changes are needed. Only the ten
    foods marked `"scan": true` are model classes.
 2. **Claude vision.** Otherwise, if `ANTHROPIC_API_KEY` is set, each photo is sent to Claude

@@ -123,6 +123,30 @@ def test_load_classifier_uses_onnx_when_present(tmp_path):
     assert classifier.info.labels == LABELS
 
 
+def test_shipped_malaysian_model_loads_when_present():
+    model_dir = Path(__file__).resolve().parents[1] / "models"
+    if not (model_dir / "model.onnx").exists():
+        pytest.skip("exported model is not in this checkout")
+    classifier = load_classifier(model_dir, ["ignored"])
+    assert isinstance(classifier, OnnxClassifier)
+    assert classifier.info.mode == "onnx"
+    assert classifier.info.labels == [
+        "nasi_lemak",
+        "roti_canai",
+        "chicken_rice",
+        "char_kuey_teow",
+        "mee_goreng_mamak",
+        "nasi_goreng",
+        "laksa",
+        "satay",
+        "rendang",
+        "thosai",
+    ]
+    ranked = classifier.predict(Image.new("RGB", (240, 180), (180, 90, 40)))
+    assert ranked[0].food_id in classifier.info.labels
+    assert abs(sum(p.confidence for p in ranked) - 1) < 1e-5
+
+
 def test_preprocessing_normalises_with_imagenet_statistics():
     batch = Preprocessing(input_size=4).apply(Image.new("RGB", (10, 10), (255, 255, 255)))
     assert batch.shape == (1, 3, 4, 4)
