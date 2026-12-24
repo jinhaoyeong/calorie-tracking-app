@@ -121,7 +121,7 @@ export function Onboarding() {
             </li>
             <li>
               <strong className="display">{cameraFoods}</strong>
-              <span>Foods by camera</span>
+              <span>Trained dishes</span>
             </li>
             <li>
               <strong className="display">P·C·F</strong>

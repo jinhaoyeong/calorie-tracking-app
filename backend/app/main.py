@@ -183,6 +183,17 @@ def _use_open_food(
     # Pasta and other open foods must win over a noodle part. Aglio olio is not mee goreng.
     if opened.food_type in {"pasta", "aglio olio", "char siew pasta", "char siew aglio olio", "char siew"}:
         return True
+    if opened.food_id in {
+        "cendol",
+        "ais_kacang",
+        "nasi_kerabu",
+        "nasi_kandar",
+        "murtabak",
+        "hokkien_mee",
+        "pisang_goreng",
+        "durian",
+    }:
+        return True
     if named.get("supported") and staple and dish_confidence >= 0.55 and opened.confidence < 0.85:
         return False
     if named.get("supported") and named.get("food_id") in {"nasi_lemak", "satay", "laksa", "chicken_rice", "nasi_goreng"}:

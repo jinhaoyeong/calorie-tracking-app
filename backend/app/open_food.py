@@ -37,7 +37,6 @@ FOOD_CLASSES: dict[str, dict[str, Any]] = {
     "hotdog": {"food_type": "hot dog", "food_id": "hot_dog", "threshold": 0.40},
     "hot dog": {"food_type": "hot dog", "food_id": "hot_dog", "threshold": 0.40},
     "pizza": {"food_type": "pizza", "food_id": "pizza", "threshold": 0.40},
-    "burrito": {"food_type": "burrito", "food_id": "burrito", "threshold": 0.45},
     # Spaghetti plates score as carbonara. The threshold sits above the scores
     # Malaysian noodle, rice and roti photos reach, so pasta is not renamed mee goreng.
     "carbonara": {"food_type": "pasta", "food_id": "pasta", "threshold": 0.68},
@@ -126,7 +125,13 @@ class OpenFoodIdentifier:
             return None
         scores = self._food_scores(image)
         text = self.read_text(image)
-        return identify_from_evidence(scores, text, image)
+        extra = identify_malaysian_extra(scores, text, image)
+        opened = identify_from_evidence(scores, text, image)
+        if extra and extra.food_id == "ais_kacang":
+            return extra
+        if opened is not None:
+            return opened
+        return extra
 
     def _food_scores(self, image: Image.Image) -> dict[str, float]:
         if self.session is None:
@@ -135,7 +140,7 @@ class OpenFoodIdentifier:
         for crop in _crops(image):
             probabilities = self._predict(crop)
             for index, label in enumerate(self.labels):
-                if label in FOOD_CLASSES:
+                if label in FOOD_CLASSES or label in {"jackfruit", "corn", "banana"}:
                     best[label] = max(best.get(label, 0.0), float(probabilities[index]))
         return best
 
@@ -261,6 +266,79 @@ def identify_from_evidence(
         confidence=min(0.99, max(confidence, 0.62 if (brand or ice_cream_text or flavor) else confidence)),
         reason=" ".join(reasons),
     )
+
+
+MALAYSIAN_EXTRA_WORDS = {
+    "cendol": ("cendol", "Cendol"),
+    "chendol": ("cendol", "Cendol"),
+    "ais kacang": ("ais_kacang", "Ais kacang"),
+    "air batu campur": ("ais_kacang", "Ais kacang"),
+    "nasi kerabu": ("nasi_kerabu", "Nasi kerabu"),
+    "nasi kandar": ("nasi_kandar", "Nasi kandar"),
+    "murtabak": ("murtabak", "Murtabak ayam"),
+    "hokkien mee": ("hokkien_mee", "Hokkien mee"),
+    "pisang goreng": ("pisang_goreng", "Banana fritter"),
+    "durian": ("durian", "Durian"),
+}
+
+
+def identify_malaysian_extra(scores: dict[str, float], text: str, image: Image.Image) -> OpenFoodMatch | None:
+    """Name Malaysian dishes and desserts that the ten-dish model forces into the wrong class."""
+    normalised = _normalise(text)
+    for word, (food_id, name) in MALAYSIAN_EXTRA_WORDS.items():
+        if word in normalised:
+            return _extra_match(food_id, name, 0.7, f"The photo text says {name}.")
+
+    if scores.get("corn", 0) >= 0.25 and scores.get("ice cream", 0) >= 0.25:
+        return _extra_match("ais_kacang", "Ais kacang", min(0.9, scores["corn"]), "Shaved ice with corn and ice cream.")
+    if _pale_green_fraction(image) >= 0.37:
+        return _extra_match("cendol", "Cendol", 0.74, "Green pandan jelly in a bowl of cendol.")
+    if scores.get("jackfruit", 0) >= 0.35 and _yellow_flesh_fraction(image) >= 0.04:
+        return _extra_match("durian", "Durian", min(0.9, scores["jackfruit"]), "Spiky fruit with yellow flesh.")
+    if _looks_like_pisang_goreng(image):
+        return _extra_match("pisang_goreng", "Banana fritter", 0.66, "Fried banana fritters.")
+    return None
+
+
+def _extra_match(food_id: str, name: str, confidence: float, reason: str) -> OpenFoodMatch:
+    return OpenFoodMatch(food_id, name, name.lower(), None, None, confidence, reason)
+
+
+def _pale_green_fraction(image: Image.Image) -> float:
+    arr = _sample(image)
+    red, green, blue = arr[..., 0], arr[..., 1], arr[..., 2]
+    peak = arr.max(axis=2)
+    floor = arr.min(axis=2)
+    sat = np.where(peak == 0, 0, (peak - floor) / np.maximum(peak, 1))
+    val = peak / 255.0
+    jelly = (green > red + 4) & (green > blue + 4) & (green > 70) & (sat > 0.08) & (sat < 0.55) & (val > 0.28) & (val < 0.85)
+    return float(jelly.mean())
+
+
+def _yellow_flesh_fraction(image: Image.Image) -> float:
+    arr = _sample(image)
+    red, green, blue = arr[..., 0], arr[..., 1], arr[..., 2]
+    flesh = (red > 150) & (green > 120) & (blue < 120) & (red > blue + 40) & (green > blue + 20)
+    return float(flesh.mean())
+
+
+def _looks_like_pisang_goreng(image: Image.Image) -> bool:
+    arr = _sample(image)
+    red, green, blue = arr[..., 0], arr[..., 1], arr[..., 2]
+    peak = arr.max(axis=2)
+    floor = arr.min(axis=2)
+    sat = np.where(peak == 0, 0, (peak - floor) / np.maximum(peak, 1))
+    val = peak / 255.0
+    batter = (red > 150) & (green > 110) & (green < 200) & (blue < 140) & (sat > 0.15) & (sat < 0.55) & (val > 0.4)
+    dark = val < 0.18
+    pale_sheet = (red > 180) & (green > 160) & (blue > 120) & (sat < 0.25)
+    return float(batter.mean()) >= 0.18 and float(dark.mean()) >= 0.20 and float(pale_sheet.mean()) < 0.04
+
+
+def _sample(image: Image.Image) -> np.ndarray:
+    sample = image.convert("RGB")
+    sample.thumbnail((240, 240))
+    return np.asarray(sample).astype(np.float32)
 
 
 def looks_like_aglio_olio(image: Image.Image) -> bool:
