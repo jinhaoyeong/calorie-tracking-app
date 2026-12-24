@@ -1,5 +1,5 @@
 {
-  "version": "2026.11",
+  "version": "2026.12",
   "basis": "Energy and macronutrients per standard serving. Reference values compiled for the prototype from published Malaysian and regional food-composition figures; each entry should be checked against the Malaysian Food Composition Database (MyFCD) before final evaluation.",
   "source_url": "https://myfcd.moh.gov.my/",
   "categories": [
@@ -1211,6 +1211,299 @@
         "abc",
         "air batu campur"
       ]
+    },
+    {
+      "id": "ice_cream",
+      "name": "Ice cream",
+      "local_name": "Ais krim",
+      "description": "Ice cream, flavour not specified",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 140,
+      "carbohydrate_g": 16,
+      "protein_g": 2.5,
+      "fat_g": 7.3,
+      "aliases": ["ais krim", "icecream"]
+    },
+    {
+      "id": "chocolate_ice_cream",
+      "name": "Chocolate ice cream",
+      "local_name": "Ais krim coklat",
+      "description": "Chocolate ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 140,
+      "carbohydrate_g": 16,
+      "protein_g": 2.5,
+      "fat_g": 7.3,
+      "aliases": ["chocolate ice cream", "ais krim coklat"]
+    },
+    {
+      "id": "strawberry_ice_cream",
+      "name": "Strawberry ice cream",
+      "local_name": "Ais krim strawberi",
+      "description": "Strawberry ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 128,
+      "carbohydrate_g": 18,
+      "protein_g": 2,
+      "fat_g": 5.3,
+      "aliases": ["strawberry ice cream", "ais krim strawberi"]
+    },
+    {
+      "id": "vanilla_ice_cream",
+      "name": "Vanilla ice cream",
+      "local_name": "Ais krim vanila",
+      "description": "Vanilla ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 137,
+      "carbohydrate_g": 16,
+      "protein_g": 2.3,
+      "fat_g": 7,
+      "aliases": ["vanilla ice cream", "ais krim vanila"]
+    },
+    {
+      "id": "hamburger",
+      "name": "Hamburger",
+      "local_name": "Hamburger",
+      "description": "Beef hamburger with bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 burger",
+        "local_label": "1 burger",
+        "grams": 110
+      },
+      "energy_kcal": 271,
+      "carbohydrate_g": 30,
+      "protein_g": 13,
+      "fat_g": 11,
+      "pork": false,
+      "aliases": ["burger", "beef burger"]
+    },
+    {
+      "id": "cheeseburger",
+      "name": "Cheeseburger",
+      "local_name": "Cheeseburger",
+      "description": "Cheeseburger with bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 burger",
+        "local_label": "1 burger",
+        "grams": 120
+      },
+      "energy_kcal": 305,
+      "carbohydrate_g": 32,
+      "protein_g": 15,
+      "fat_g": 13,
+      "aliases": ["cheese burger"]
+    },
+    {
+      "id": "pizza",
+      "name": "Pizza",
+      "local_name": "Pizza",
+      "description": "Cheese pizza, one slice",
+      "category": "mains",
+      "serving": {
+        "label": "1 slice",
+        "local_label": "1 slice",
+        "grams": 107
+      },
+      "energy_kcal": 285,
+      "carbohydrate_g": 36,
+      "protein_g": 12,
+      "fat_g": 10.3,
+      "aliases": ["pizza slice"]
+    },
+    {
+      "id": "hot_dog",
+      "name": "Hot dog",
+      "local_name": "Hot dog",
+      "description": "Hot dog in a bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 hot dog",
+        "local_label": "1 hot dog",
+        "grams": 98
+      },
+      "energy_kcal": 290,
+      "carbohydrate_g": 22,
+      "protein_g": 11,
+      "fat_g": 17.6,
+      "aliases": ["hotdog"]
+    },
+    {
+      "id": "pasta",
+      "name": "Pasta",
+      "local_name": "Pasta",
+      "description": "Pasta with a light sauce",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 plate",
+        "grams": 300
+      },
+      "energy_kcal": 417,
+      "carbohydrate_g": 62,
+      "protein_g": 14,
+      "fat_g": 12.5,
+      "aliases": ["spaghetti"]
+    },
+    {
+      "id": "aglio_olio",
+      "name": "Aglio olio",
+      "local_name": "Aglio olio",
+      "description": "Spaghetti with garlic, olive oil and chili",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 plate",
+        "grams": 300
+      },
+      "energy_kcal": 510,
+      "carbohydrate_g": 70,
+      "protein_g": 14,
+      "fat_g": 19,
+      "aliases": ["spaghetti aglio olio", "aglio e olio"]
+    },
+    {
+      "id": "char_siew",
+      "name": "Char siew",
+      "local_name": "Char siu",
+      "description": "Chinese barbecued pork",
+      "category": "mains",
+      "serving": {
+        "label": "1 serving",
+        "local_label": "1 serving",
+        "grams": 100
+      },
+      "energy_kcal": 282,
+      "carbohydrate_g": 8,
+      "protein_g": 22,
+      "fat_g": 18,
+      "pork": true,
+      "aliases": ["char siu", "char siew", "charsiu"]
+    },
+    {
+      "id": "char_siew_pasta",
+      "name": "Char siew pasta",
+      "local_name": "Char siew pasta",
+      "description": "Pasta served with char siew",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 plate",
+        "grams": 380
+      },
+      "energy_kcal": 620,
+      "carbohydrate_g": 68,
+      "protein_g": 28,
+      "fat_g": 26,
+      "pork": true,
+      "aliases": ["char siu pasta"]
+    },
+    {
+      "id": "char_siew_aglio_olio",
+      "name": "Char siew aglio olio",
+      "local_name": "Char siew aglio olio",
+      "description": "Aglio olio spaghetti with char siew",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 plate",
+        "grams": 380
+      },
+      "energy_kcal": 710,
+      "carbohydrate_g": 76,
+      "protein_g": 30,
+      "fat_g": 31.5,
+      "pork": true,
+      "aliases": ["char siu aglio olio", "aglio olio char siew"]
+    },
+    {
+      "id": "mixed_plate",
+      "name": "Mixed plate",
+      "local_name": "Hidangan campur",
+      "description": "Several foods on one plate, each counted with its own standard serving",
+      "category": "mains",
+      "serving": {
+        "label": "1 plate",
+        "local_label": "1 pinggan",
+        "grams": 450
+      },
+      "energy_kcal": 797,
+      "carbohydrate_g": 95,
+      "protein_g": 30,
+      "fat_g": 33,
+      "aliases": ["mixed plate", "hawker plate", "nasi campur plate"]
+    },
+    {
+      "id": "coleslaw",
+      "name": "Coleslaw",
+      "local_name": "Coleslaw",
+      "description": "Cabbage and carrot slaw, one side",
+      "category": "mains",
+      "serving": {
+        "label": "1 side",
+        "local_label": "1 hidangan",
+        "grams": 80
+      },
+      "energy_kcal": 80,
+      "carbohydrate_g": 8,
+      "protein_g": 1,
+      "fat_g": 4.9,
+      "aliases": ["slaw", "cabbage slaw"]
+    },
+    {
+      "id": "cake_slice",
+      "name": "Cake",
+      "local_name": "Kek",
+      "description": "Sponge cake slice with cream",
+      "category": "kuih",
+      "serving": {
+        "label": "1 slice",
+        "local_label": "1 potong",
+        "grams": 70
+      },
+      "energy_kcal": 210,
+      "carbohydrate_g": 28,
+      "protein_g": 4,
+      "fat_g": 9,
+      "aliases": ["cake slice", "sponge cake"]
+    },
+    {
+      "id": "strawberry_pastry",
+      "name": "Strawberry pastry",
+      "local_name": "Pastri strawberi",
+      "description": "Cream pastry topped with strawberry",
+      "category": "kuih",
+      "serving": {
+        "label": "1 piece",
+        "local_label": "1 biji",
+        "grams": 75
+      },
+      "energy_kcal": 220,
+      "carbohydrate_g": 26,
+      "protein_g": 4,
+      "fat_g": 11,
+      "aliases": ["strawberry cake", "fruit pastry"]
     },
     {
       "id": "bubur_cha_cha",

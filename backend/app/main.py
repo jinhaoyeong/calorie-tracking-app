@@ -25,6 +25,8 @@ from .components import ComponentDetector, meal_nutrition, name_meal
 from .config import Settings, load_settings
 from .imaging import ImageRejected, decode_upload
 from .nutrition import NutritionDatabase
+from .open_food import OpenFoodIdentifier, OpenFoodMatch
+from .plate_items import detect_plate_foods, merge_plate_foods, mixed_plate_reason, should_list_separately
 from .vision import ClaudeClassifier
 
 logging.basicConfig(level=logging.INFO)
@@ -46,6 +48,7 @@ def create_app(
     nutrition = nutrition or NutritionDatabase.from_file(settings.foods_path)
     classifier = classifier or select_classifier(settings, nutrition)
     components = ComponentDetector(settings.model_dir)
+    open_food = OpenFoodIdentifier(settings.model_dir)
 
     app = FastAPI(title="Pinggan API", version="0.1.0")
     if settings.cors_origins:
@@ -94,38 +97,74 @@ def create_app(
             ranked[0].food_id if ranked else None,
             ranked[0].confidence if ranked else 0.0,
         )
+        opened = await run_in_threadpool(open_food.identify, picture)
+        extras = await run_in_threadpool(detect_plate_foods, picture)
+        items = merge_plate_foods(parts, extras)
+        list_separately = should_list_separately(
+            items,
+            named,
+            opened.food_id if opened else None,
+            opened.confidence if opened else 0.0,
+        )
+        if list_separately:
+            return _mixed_plate_response(items, ranked, nutrition, classifier, settings, inference_ms)
+        if _use_open_food(opened, named, ranked[0].confidence if ranked else 0.0, parts):
+            return _open_food_response(
+                opened,
+                ranked,
+                nutrition,
+                classifier,
+                settings,
+                inference_ms,
+            )
         if named["food_id"] == "nasi_goreng":
             parts = [part for part in parts if part.id in {"rice", "cucumber"}]
         if named["food_id"] == "rendang":
             parts = [part for part in parts if part.id in {"rendang", "rice"}]
         if named["food_id"]:
             ranked = _prefer_named(ranked, named["food_id"])
+        elif items:
+            # The dish model guessed one name, but the plate does not support it.
+            # List the foods that were actually seen.
+            parts = items
 
         top = ranked[0]
-        part_nutrition = meal_nutrition(parts)
         # If no parts were seen, keep the dish-model nutrition so existing scan
         # clients still get a serving. When parts were seen, calories come from those parts.
         dish_nutrition = nutrition.get(top.food_id) if named["supported"] else None
         if not named["supported"] and parts:
             # Parts were seen but do not support a dish name. Calories still follow
             # the listed parts so the screen, the button and the log agree.
-            meal_nutrition_payload = _meal_calories(None, parts, None)
+            meal_nutrition_payload = meal_nutrition(parts) or _meal_calories(None, parts, None)
         else:
             meal_nutrition_payload = _meal_calories(dish_nutrition or nutrition.get(top.food_id), parts, named.get("food_id") or top.food_id)
-        return {
-            "predictions": [
+        listed_name = parts[0].name if (not named["supported"] and len(parts) == 1) else None
+        predictions = [
+            {
+                "food_id": p.food_id,
+                "name": nutrition.name_for(p.food_id),
+                "confidence": round(p.confidence, 4),
+                "addons": list(p.addons),
+            }
+            for p in ranked[:TOP_K]
+        ]
+        if listed_name:
+            predictions = [
                 {
-                    "food_id": p.food_id,
-                    "name": nutrition.name_for(p.food_id),
-                    "confidence": round(p.confidence, 4),
-                    "addons": list(p.addons),
-                }
-                for p in ranked[:TOP_K]
-            ],
-            "low_confidence": top.confidence < settings.confidence_threshold or (bool(parts) and not named["supported"]),
+                    "food_id": parts[0].id if nutrition.get(parts[0].id) else top.food_id,
+                    "name": listed_name,
+                    "confidence": round(parts[0].confidence, 4),
+                    "addons": [],
+                },
+                *predictions,
+            ][:TOP_K]
+        return {
+            "predictions": predictions,
+            "low_confidence": (not named["supported"]) or top.confidence < settings.confidence_threshold or (bool(parts) and not named["supported"]),
             "confidence_threshold": settings.confidence_threshold,
             "parts": [part.as_dict() for part in parts],
             "meal": named,
+            "open_food": None,
             # Part servings when parts were seen; otherwise the named dish serving.
             "nutrition": meal_nutrition_payload,
             "part_nutrition": meal_nutrition_payload,
@@ -152,6 +191,157 @@ def select_classifier(settings: Settings, nutrition: NutritionDatabase) -> Class
         log.info("Recognising dishes with Claude (%s).", settings.claude_model)
         return ClaudeClassifier(nutrition, model=settings.claude_model)
     return load_classifier(settings.model_dir, nutrition.scan_ids)
+
+
+MALAYSIAN_STAPLES = {"rice", "noodles", "flatbread", "satay", "rendang"}
+
+
+def _use_open_food(
+    opened: OpenFoodMatch | None,
+    named: dict,
+    dish_confidence: float,
+    parts: list,
+) -> bool:
+    """Keep a supported Malaysian meal unless the photo is clearly another food."""
+    if opened is None:
+        return False
+    staple = any(part.id in MALAYSIAN_STAPLES for part in parts)
+    # Pasta and other open foods must win over a noodle part. Aglio olio is not mee goreng.
+    if opened.food_type in {"pasta", "aglio olio", "char siew pasta", "char siew aglio olio", "char siew"}:
+        return True
+    if opened.food_id in {
+        "cendol",
+        "ais_kacang",
+        "nasi_kerabu",
+        "nasi_kandar",
+        "murtabak",
+        "hokkien_mee",
+        "pisang_goreng",
+        "durian",
+    }:
+        return True
+    if named.get("supported") and staple and dish_confidence >= 0.55 and opened.confidence < 0.85:
+        return False
+    if named.get("supported") and named.get("food_id") in {"nasi_lemak", "satay", "laksa", "chicken_rice", "nasi_goreng"}:
+        if opened.food_type not in {"ice cream", "cheeseburger", "hot dog", "pizza"}:
+            return False
+        if opened.confidence < 0.50:
+            return False
+    return True
+
+
+def _mixed_plate_response(items, ranked, nutrition, classifier, settings, inference_ms):
+    """Name each food on a mixed plate and total their standard servings."""
+    payload = meal_nutrition(items) or {}
+    payload["id"] = "mixed_plate"
+    payload["name"] = "Mixed plate"
+    confidence = round(sum(item.confidence for item in items) / len(items), 4)
+    predictions = [
+        {
+            "food_id": "mixed_plate",
+            "name": "Mixed plate",
+            "confidence": confidence,
+            "addons": [],
+        }
+    ]
+    for item in ranked:
+        if item.food_id == "mixed_plate":
+            continue
+        predictions.append(
+            {
+                "food_id": item.food_id,
+                "name": nutrition.name_for(item.food_id),
+                "confidence": round(item.confidence, 4),
+                "addons": list(item.addons),
+            }
+        )
+        if len(predictions) >= TOP_K:
+            break
+    return {
+        "predictions": predictions,
+        "low_confidence": False,
+        "confidence_threshold": settings.confidence_threshold,
+        "parts": [item.as_dict() for item in items],
+        "meal": {
+            "food_id": "mixed_plate",
+            "reason": mixed_plate_reason(items),
+            "supported": True,
+        },
+        "open_food": None,
+        "nutrition": payload,
+        "part_nutrition": payload,
+        "model": {
+            "name": classifier.info.name,
+            "architecture": classifier.info.architecture,
+            "mode": classifier.info.mode,
+        },
+        "inference_ms": round(inference_ms, 1),
+        "disclaimer": DISCLAIMER,
+    }
+
+
+def _open_food_response(opened, ranked, nutrition, classifier, settings, inference_ms):
+    dish = nutrition.get(opened.food_id)
+    if dish is None:
+        nutrition_payload = {
+            "basis": "unknown",
+            "amount_measured": False,
+            "note": "Calories are unknown because this item is not in the nutrition table.",
+            "energy_kcal": None,
+            "carbohydrate_g": None,
+            "protein_g": None,
+            "fat_g": None,
+        }
+    else:
+        nutrition_payload = dict(dish)
+        nutrition_payload["basis"] = "dish_serving"
+        nutrition_payload["amount_measured"] = False
+        nutrition_payload["note"] = (
+            "Calories are for a standard serving of the identified food. "
+            "The photo does not measure the portion."
+        )
+    predictions = [
+        {
+            "food_id": opened.food_id,
+            "name": opened.name,
+            "confidence": round(opened.confidence, 4),
+            "addons": [],
+        }
+    ]
+    for item in ranked:
+        if item.food_id == opened.food_id:
+            continue
+        predictions.append(
+            {
+                "food_id": item.food_id,
+                "name": nutrition.name_for(item.food_id),
+                "confidence": round(item.confidence, 4),
+                "addons": list(item.addons),
+            }
+        )
+        if len(predictions) >= TOP_K:
+            break
+    return {
+        "predictions": predictions,
+        "low_confidence": opened.confidence < settings.confidence_threshold,
+        "confidence_threshold": settings.confidence_threshold,
+        "parts": [],
+        "meal": {
+            "food_id": opened.food_id,
+            "reason": opened.reason,
+            "supported": True,
+        },
+        "open_food": opened.as_dict(),
+        "nutrition": nutrition_payload,
+        "part_nutrition": nutrition_payload,
+        "model": {
+            "name": classifier.info.name,
+            "architecture": classifier.info.architecture,
+            "mode": classifier.info.mode,
+        },
+        "inference_ms": round(inference_ms, 1),
+        "disclaimer": DISCLAIMER,
+    }
 
 
 def _prefer_named(ranked: list[Prediction], food_id: str) -> list[Prediction]:

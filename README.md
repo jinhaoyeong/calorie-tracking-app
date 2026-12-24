@@ -9,8 +9,10 @@ see how it fits your calorie and protein targets.
 
 The camera recognises dishes with the trained MobileNetV3-Large model shipped in
 `backend/models/`. It knows ten classes: nasi lemak, roti canai, chicken rice, char kuey teow,
-mee goreng mamak, nasi goreng, laksa, satay, rendang and thosai. If that export is removed,
-Claude's vision (Anthropic) can recognise the photo against all 76 foods and drinks in the
+mee goreng mamak, nasi goreng, laksa, satay, rendang and thosai. Photos that are not one of
+those dishes can still be named as another food, such as chocolate ice cream or a branded
+burger, when the type, flavour or readable packaging supports it. If that export is removed,
+Claude's vision (Anthropic) can recognise the photo against the foods and drinks in the
 database and tick the add-ons it can see on the plate. Anything can also be logged from the
 food list, your own foods, or a quick calorie entry. See [Food recognition](#food-recognition).
 
@@ -21,7 +23,7 @@ app later (see [Going native](#going-native)).
 
 | Feature | What it does |
 |---|---|
-| 76 local foods and drinks | Nasi kandar, mee rebus, roti telur, kuih, cendol, teh tarik, kopi O, durian and more, in 8 categories (Nasi, Mee & kuey teow, Roti, Lauk, Kuih, Desserts, Minuman, Buah) |
+| Local foods and drinks | Nasi kandar, mee rebus, roti telur, kuih, cendol, ice cream, teh tarik, kopi O, durian and more, in 8 categories (Nasi, Mee & kuey teow, Roti, Lauk, Kuih, Desserts, Minuman, Buah) |
 | Malay serving units | 1 bungkus, 1 pinggan, 1 mangkuk, 10 cucuk, 1 gelas, alongside the English label and gram weight |
 | Add-ons ("Tambah") | Nasi lemak + ayam goreng / telur mata / rendang ayam / sambal sotong; roti canai + kuah dhal; satay + ketupat, and so on |
 | Drink sweetness | Normal, **Kurang manis** (half the sugar) or **Kosong** (no added sugar) |
@@ -87,9 +89,9 @@ were checked as a set for colour-vision deficiency on the dark surface.
 
 ```
 api/index.py                Vercel serverless entry point for the FastAPI backend
-data/malaysian_foods.json   76 foods, categories and add-ons per standard serving (shared)
+data/malaysian_foods.json   foods, categories and add-ons per standard serving (shared)
 backend/                    FastAPI service: upload validation, classification, nutrition lookup
-  app/                      config, imaging, classifier (ONNX + demo), vision (Claude), nutrition, main
+  app/                      config, imaging, classifier (ONNX + demo), open food, vision (Claude), nutrition, main
   models/                   Drop model.onnx + model_config.json here
   tests/                    pytest suite
 frontend/                   React + TypeScript + Vite mobile web app
@@ -156,9 +158,10 @@ Import the GitHub repository in Vercel (leave the root directory as the reposito
 push to `main` then deploys to production.
 
 **Turn on recognition:** the trained ONNX model is in `backend/models/`. Local `uvicorn` loads it
-automatically. The current Vercel function bundle still excludes `backend/models/` and does not
-install `onnxruntime`, so a Vercel deploy would keep using Claude when `ANTHROPIC_API_KEY` is set,
-or the demo classifier otherwise. **Me → Food recognition** shows which recogniser is live.
+automatically. The Vercel function bundle includes those model files and installs `onnxruntime`,
+so a deploy can run the trained dish model and the open-food classifier. Brand reading still needs
+Tesseract, which the Vercel runtime does not include, so a deployed scan names a brand only when
+that OCR binary is available. **Me → Food recognition** shows which recogniser is live.
 
 ### Installing on a phone
 
@@ -190,7 +193,7 @@ The API picks a recogniser when it starts (`PINGGAN_RECOGNIZER=auto`):
    with the food list from `data/malaysian_foods.json`. Claude answers in a fixed JSON schema: up
    to three foods from the list with a confidence each, and the add-ons it can see. The server
    drops anything not in the database and the app shows the result the same way as the model's.
-   Claude can name all 76 foods and drinks, and it reports when a photo has no food in it instead
+   Claude can name the foods and drinks in the database, and it reports when a photo has no food in it instead
    of guessing. The food list is prompt-cached, photos are downsized to 1092 px, and a declined
    request falls back to another Claude model automatically. Its confidence is Claude's own
    estimate, not a softmax probability.
@@ -251,9 +254,11 @@ Build with `VITE_API_BASE` pointing at the deployed API, and add the app's origi
 
 ## Scope and limitations
 
-The camera handles one dish per photo, of the ten trained classes or, with Claude recognition,
-the 76 foods in the database. There is no portion or weight estimation; calories are always for a
-referenced standard serving plus the add-ons the user picks. A closed-set classifier always
+The camera handles one dish per photo. The trained model names the ten Malaysian classes, and
+the open-food step can name other foods such as ice cream or a burger, including a flavour or a
+readable brand. There is no portion or weight estimation; calories are always for a referenced
+standard serving plus the add-ons the user picks. If the item is not in the nutrition table, the
+scan says calories are unknown. A closed-set classifier always
 chooses one of its dishes, so unfamiliar foods can be misidentified; Claude is asked to give low
 confidence to foods that aren't on the list, but can still be wrong. The low-confidence warning
 helps but doesn't guarantee those are caught. Claude recognition needs a connection and sends the

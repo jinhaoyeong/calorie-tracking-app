@@ -28,8 +28,13 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
 
   const food = findFood(selectedId, customFoods);
   const prediction = result.predictions.find((p) => p.foodId === selectedId);
-  const name = food?.name ?? prediction?.name ?? selectedId;
+  const openFood = result.openFood && selectedId === top.foodId ? result.openFood : null;
+  const mixedPlate = result.meal?.foodId === 'mixed_plate' && selectedId === top.foodId;
+  const listedFoods = mixedPlate ? result.parts.map((part) => part.name).join(', ') : '';
+  const name = mixedPlate ? 'Mixed plate' : (openFood?.name ?? food?.name ?? prediction?.name ?? selectedId);
   const isTop = selectedId === top.foodId;
+  const scanNutrition = selectedId === top.foodId ? result.partNutrition ?? undefined : undefined;
+  const caloriesUnknown = Boolean(openFood) && (result.caloriesUnknown || !food);
   const demo = result.model.mode === 'demo';
   const alternatives = result.predictions.filter((p) => p.foodId !== selectedId);
   const lowConfidence = prediction !== undefined && prediction.confidence < result.confidenceThreshold;
@@ -67,11 +72,39 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
 
         <div className="result__match">
           <div className="result__titles">
-            <p className="result__eyebrow">{isTop ? 'Best match' : 'Your choice'}</p>
+            <p className="result__eyebrow">{mixedPlate ? 'Foods on the plate' : isTop ? 'Best match' : 'Your choice'}</p>
             <h1 className="result__name">{name}</h1>
-            {food?.localName && food.localName !== food.name && <p className="result__local">{food.localName}</p>}
+            {mixedPlate && listedFoods && <p className="result__local">{listedFoods}</p>}
+            {food?.localName && food.localName !== food.name && !openFood && !mixedPlate && (
+              <p className="result__local">{food.localName}</p>
+            )}
+            {openFood && (
+              <p className="result__local">
+                {[
+                  openFood.flavor
+                    ? `Flavour: ${openFood.flavor}`
+                    : openFood.foodType === 'ice cream'
+                      ? 'Flavour: not clear'
+                      : null,
+                  openFood.foodType === 'ice cream' || openFood.brand
+                    ? openFood.brand
+                      ? `Brand: ${openFood.brand}`
+                      : 'Brand: not visible'
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            )}
           </div>
         </div>
+
+        {(openFood || mixedPlate) && (
+          <p className="result__calories">
+            {result.partKcal !== null ? `${Math.round(result.partKcal)} kcal` : 'Calories unknown'}
+            {result.partNote ? ` · ${result.partNote}` : ''}
+          </p>
+        )}
 
         {result.parts.length > 0 && (
           <div className="result__parts">
@@ -81,7 +114,7 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
                 <li key={part.id}>
                   <span>{part.name}</span>
                   <span className="num">
-                    {part.serving}
+                    {part.serving} · {Math.round(part.energyKcal)} kcal
                   </span>
                 </li>
               ))}
@@ -95,7 +128,9 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           </div>
         )}
 
-        {prediction ? (
+        {mixedPlate ? (
+          <p className="result__meal-reason">Each food is listed on its own. Calories use a standard serving for each one.</p>
+        ) : prediction ? (
           <div className={`confidence${lowConfidence ? ' confidence--low' : ''}`}>
             <div className="confidence__head">
               <span className="confidence__pill num">
@@ -144,7 +179,7 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           </div>
         </div>
 
-        {food ? (
+        {food && !caloriesUnknown ? (
           <div className="result__log">
             <LogFood
               key={food.id}
@@ -155,14 +190,14 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
               confidence={prediction?.confidence}
               photo={photo}
               initialAddons={prediction?.addons}
-              scanNutrition={result.partNutrition ?? undefined}
+              scanNutrition={scanNutrition}
             />
           </div>
         ) : (
           <div className="notice notice--danger result__missing" role="alert">
             <Warning size={20} weight="fill" />
             <span>
-              <strong>No nutrition data for {name}.</strong> This dish isn’t in the nutrition table yet, so it can’t be added.
+              <strong>Calories unknown for {name}.</strong> This item isn’t in the nutrition table yet, so it can’t be added.
               Choose another food instead.
             </span>
           </div>

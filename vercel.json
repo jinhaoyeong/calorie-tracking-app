@@ -7,8 +7,8 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 60,
-      "includeFiles": "{backend/app/**,data/**}",
-      "excludeFiles": "{frontend/**,backend/tests/**,backend/models/**,**/node_modules/**,**/__pycache__/**}"
+      "includeFiles": "{backend/app/**,backend/models/**,data/**}",
+      "excludeFiles": "{frontend/**,backend/tests/**,**/node_modules/**,**/__pycache__/**}"
     }
   },
   "rewrites": [

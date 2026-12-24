@@ -381,7 +381,14 @@ def meal_nutrition(parts: list[DetectedPart]) -> dict[str, Any] | None:
         "fat_g": 0.0,
     }
     for part in parts:
-        meta = COMPONENTS[part.id]
+        meta = COMPONENTS.get(part.id)
+        if meta is None:
+            from .plate_items import EXTRA_FOODS
+
+            meta = EXTRA_FOODS.get(part.id)
+        if meta is None:
+            totals["energy_kcal"] += float(part.energy_kcal)
+            continue
         totals["energy_kcal"] += float(meta["energy_kcal"])
         totals["carbohydrate_g"] += float(meta["carbohydrate_g"])
         totals["protein_g"] += float(meta["protein_g"])
