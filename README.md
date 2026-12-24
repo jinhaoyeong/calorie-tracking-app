@@ -158,9 +158,10 @@ Import the GitHub repository in Vercel (leave the root directory as the reposito
 push to `main` then deploys to production.
 
 **Turn on recognition:** the trained ONNX model is in `backend/models/`. Local `uvicorn` loads it
-automatically. The current Vercel function bundle still excludes `backend/models/` and does not
-install `onnxruntime`, so a Vercel deploy would keep using Claude when `ANTHROPIC_API_KEY` is set,
-or the demo classifier otherwise. **Me → Food recognition** shows which recogniser is live.
+automatically. The Vercel function bundle includes those model files and installs `onnxruntime`,
+so a deploy can run the trained dish model and the open-food classifier. Brand reading still needs
+Tesseract, which the Vercel runtime does not include, so a deployed scan names a brand only when
+that OCR binary is available. **Me → Food recognition** shows which recogniser is live.
 
 ### Installing on a phone
 
