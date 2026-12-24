@@ -1,0 +1,38 @@
+{
+  "name": "MobileNetV3-Large plate components",
+  "architecture": "mobilenet_v3_large",
+  "labels": [
+    "rice",
+    "rendang",
+    "fried_chicken",
+    "chicken",
+    "egg",
+    "ikan_bilis",
+    "peanuts",
+    "cucumber",
+    "sambal",
+    "noodles",
+    "flatbread",
+    "thosai",
+    "satay",
+    "dhal",
+    "curry",
+    "peanut_sauce",
+    "ketupat"
+  ],
+  "input_size": 224,
+  "layout": "NCHW",
+  "scale": 255.0,
+  "mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "output": "logits",
+  "threshold": 0.35
+}

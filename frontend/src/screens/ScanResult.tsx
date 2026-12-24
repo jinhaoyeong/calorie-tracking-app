@@ -73,6 +73,28 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           </div>
         </div>
 
+        {result.parts.length > 0 && (
+          <div className="result__parts">
+            <p className="result__alts-title">On the plate</p>
+            <ul className="result__part-list">
+              {result.parts.map((part) => (
+                <li key={part.id}>
+                  <span>{part.name}</span>
+                  <span className="num">
+                    {part.serving}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {result.partKcal !== null && (
+              <p className="result__part-total">
+                Meal total {Math.round(result.partKcal)} kcal. {result.partNote}
+              </p>
+            )}
+            {result.meal && <p className="result__meal-reason">{result.meal.reason}</p>}
+          </div>
+        )}
+
         {prediction ? (
           <div className={`confidence${lowConfidence ? ' confidence--low' : ''}`}>
             <div className="confidence__head">
@@ -133,6 +155,7 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
               confidence={prediction?.confidence}
               photo={photo}
               initialAddons={prediction?.addons}
+              scanNutrition={result.partNutrition ?? undefined}
             />
           </div>
         ) : (

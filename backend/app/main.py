@@ -21,6 +21,7 @@ from .classifier import (
     RecognitionError,
     load_classifier,
 )
+from .components import ComponentDetector, meal_nutrition, name_meal
 from .config import Settings, load_settings
 from .imaging import ImageRejected, decode_upload
 from .nutrition import NutritionDatabase
@@ -44,6 +45,7 @@ def create_app(
     settings = settings or load_settings()
     nutrition = nutrition or NutritionDatabase.from_file(settings.foods_path)
     classifier = classifier or select_classifier(settings, nutrition)
+    components = ComponentDetector(settings.model_dir)
 
     app = FastAPI(title="Pinggan API", version="0.1.0")
     if settings.cors_origins:
@@ -86,8 +88,30 @@ def create_app(
             min_side=settings.min_image_side,
         )
         ranked, inference_ms = await run_in_threadpool(_timed_predict, classifier, picture)
+        parts = await run_in_threadpool(components.detect, picture)
+        named = name_meal(
+            parts,
+            ranked[0].food_id if ranked else None,
+            ranked[0].confidence if ranked else 0.0,
+        )
+        if named["food_id"] == "nasi_goreng":
+            parts = [part for part in parts if part.id in {"rice", "cucumber"}]
+        if named["food_id"] == "rendang":
+            parts = [part for part in parts if part.id in {"rendang", "rice"}]
+        if named["food_id"]:
+            ranked = _prefer_named(ranked, named["food_id"])
 
         top = ranked[0]
+        part_nutrition = meal_nutrition(parts)
+        # If no parts were seen, keep the dish-model nutrition so existing scan
+        # clients still get a serving. When parts were seen, calories come from those parts.
+        dish_nutrition = nutrition.get(top.food_id) if named["supported"] else None
+        if not named["supported"] and parts:
+            # Parts were seen but do not support a dish name. Calories still follow
+            # the listed parts so the screen, the button and the log agree.
+            meal_nutrition_payload = _meal_calories(None, parts, None)
+        else:
+            meal_nutrition_payload = _meal_calories(dish_nutrition or nutrition.get(top.food_id), parts, named.get("food_id") or top.food_id)
         return {
             "predictions": [
                 {
@@ -98,10 +122,13 @@ def create_app(
                 }
                 for p in ranked[:TOP_K]
             ],
-            "low_confidence": top.confidence < settings.confidence_threshold,
+            "low_confidence": top.confidence < settings.confidence_threshold or (bool(parts) and not named["supported"]),
             "confidence_threshold": settings.confidence_threshold,
-            # None when the predicted class has no entry in the nutrition database.
-            "nutrition": nutrition.get(top.food_id),
+            "parts": [part.as_dict() for part in parts],
+            "meal": named,
+            # Part servings when parts were seen; otherwise the named dish serving.
+            "nutrition": meal_nutrition_payload,
+            "part_nutrition": meal_nutrition_payload,
             "model": {
                 "name": classifier.info.name,
                 "architecture": classifier.info.architecture,
@@ -125,6 +152,56 @@ def select_classifier(settings: Settings, nutrition: NutritionDatabase) -> Class
         log.info("Recognising dishes with Claude (%s).", settings.claude_model)
         return ClaudeClassifier(nutrition, model=settings.claude_model)
     return load_classifier(settings.model_dir, nutrition.scan_ids)
+
+
+def _prefer_named(ranked: list[Prediction], food_id: str) -> list[Prediction]:
+    chosen = next((item for item in ranked if item.food_id == food_id), None)
+    if chosen is None:
+        chosen = Prediction(food_id, max((item.confidence for item in ranked), default=0.5))
+    rest = [item for item in ranked if item.food_id != food_id]
+    return [chosen, *rest]
+
+
+# Lauk that is extra to a named dish's standard serving.
+LAUK_ADDON_KCAL = {"fried_chicken": 290, "rendang": 230, "chicken": 220}
+
+
+def _meal_calories(dish: dict | None, parts: list, food_id: str | None) -> dict | None:
+    """One calorie total for the part list, the button, and the logged meal."""
+    if dish is None and not parts:
+        return None
+    if dish is None:
+        total = round(sum(part.energy_kcal for part in parts))
+        return {
+            "basis": "detected_parts",
+            "amount_measured": False,
+            "note": "Each part uses its standard serving because the photo does not measure the amount on the plate.",
+            "energy_kcal": total,
+            "carbohydrate_g": 0,
+            "protein_g": 0,
+            "fat_g": 0,
+        }
+    total = float(dish["energy_kcal"])
+    extras = []
+    # A standard nasi lemak serving does not already include fried chicken or rendang.
+    if food_id == "nasi_lemak":
+        for part in parts:
+            if part.id in LAUK_ADDON_KCAL:
+                total += LAUK_ADDON_KCAL[part.id]
+                extras.append(part.name)
+    note = "Calories are for the named dish's standard serving. The photo does not measure the portion."
+    if extras:
+        note = (
+            "Calories start from the dish's standard serving and add the visible lauk. "
+            "The photo does not measure the portion."
+        )
+    payload = dict(dish)
+    payload["energy_kcal"] = round(total)
+    payload["basis"] = "dish_serving_plus_visible_lauk"
+    payload["amount_measured"] = False
+    payload["note"] = note
+    payload["extra_lauk"] = extras
+    return payload
 
 
 def _timed_predict(classifier: Classifier, picture: Image.Image) -> tuple[list[Prediction], float]:

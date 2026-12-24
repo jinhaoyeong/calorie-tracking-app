@@ -14,6 +14,22 @@ export interface ModelSummary {
   mode: 'onnx' | 'claude' | 'demo';
 }
 
+export interface DetectedPart {
+  id: string;
+  name: string;
+  confidence: number;
+  serving: string;
+  energyKcal: number;
+  amountMeasured: boolean;
+  note: string;
+}
+
+export interface MealName {
+  foodId: string | null;
+  reason: string;
+  supported: boolean;
+}
+
 export interface PredictResult {
   predictions: PredictionScore[];
   lowConfidence: boolean;
@@ -21,6 +37,11 @@ export interface PredictResult {
   model: ModelSummary;
   inferenceMs: number;
   disclaimer: string;
+  parts: DetectedPart[];
+  meal: MealName | null;
+  partKcal: number | null;
+  partNote: string | null;
+  partNutrition: { energyKcal: number; carbohydrateG: number; proteinG: number; fatG: number } | null;
 }
 
 export interface Health {
@@ -36,6 +57,23 @@ interface RawPredict {
   model: ModelSummary;
   inference_ms: number;
   disclaimer: string;
+  parts?: {
+    id: string;
+    name: string;
+    confidence: number;
+    serving: string;
+    energy_kcal: number;
+    amount_measured: boolean;
+    note: string;
+  }[];
+  meal?: { food_id: string | null; reason: string; supported: boolean };
+  part_nutrition?: {
+    energy_kcal: number;
+    carbohydrate_g: number;
+    protein_g: number;
+    fat_g: number;
+    note: string;
+  } | null;
 }
 
 interface RawHealth {
@@ -92,6 +130,28 @@ export async function predictDish(image: Blob, signal?: AbortSignal): Promise<Pr
     model: body.model,
     inferenceMs: body.inference_ms,
     disclaimer: body.disclaimer,
+    parts: (body.parts ?? []).map((part) => ({
+      id: part.id,
+      name: part.name,
+      confidence: part.confidence,
+      serving: part.serving,
+      energyKcal: part.energy_kcal,
+      amountMeasured: part.amount_measured,
+      note: part.note,
+    })),
+    meal: body.meal
+      ? { foodId: body.meal.food_id, reason: body.meal.reason, supported: body.meal.supported }
+      : null,
+    partKcal: body.part_nutrition?.energy_kcal ?? null,
+    partNote: body.part_nutrition?.note ?? null,
+    partNutrition: body.part_nutrition
+      ? {
+          energyKcal: body.part_nutrition.energy_kcal,
+          carbohydrateG: body.part_nutrition.carbohydrate_g,
+          proteinG: body.part_nutrition.protein_g,
+          fatG: body.part_nutrition.fat_g,
+        }
+      : null,
   };
 }
 

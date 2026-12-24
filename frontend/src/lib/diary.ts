@@ -106,11 +106,23 @@ export interface NewEntry {
   sweetness?: Sweetness;
   confidence?: number;
   photo?: string;
+  perServing?: Nutrients;
 }
 
-export function createEntry({ food, servings, meal, date, source, addons = [], sweetness, confidence, photo }: NewEntry): DiaryEntry {
+export function createEntry({
+  food,
+  servings,
+  meal,
+  date,
+  source,
+  addons = [],
+  sweetness,
+  confidence,
+  photo,
+  perServing: perServingOverride,
+}: NewEntry): DiaryEntry {
   const portions = clampServings(servings);
-  const perServing = servingNutrients(food, addons, sweetness);
+  const perServing = perServingOverride ?? servingNutrients(food, addons, sweetness);
   // Nutrients are copied into the entry so later database revisions don't rewrite history.
   return {
     id: newId(),
