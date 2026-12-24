@@ -191,7 +191,9 @@ The API picks a recogniser when it starts (`PINGGAN_RECOGNIZER=auto`):
 2. **Claude vision.** Otherwise, if `ANTHROPIC_API_KEY` is set, each photo is sent to Claude
    with the food list from `data/malaysian_foods.json`. Claude answers in a fixed JSON schema: up
    to three foods from the list with a confidence each, and the add-ons it can see. The server
-   drops anything not in the database and the app shows the result the same way as the model's.
+   maps each label (id, English name, Malay name or alias) onto one food, drops anything not in
+   the database, and asks the user to choose when a label matches more than one dish. Calories
+   then come from that food's standard serving plus the add-ons that belong to it.
    Claude can name all 76 foods and drinks, and it reports when a photo has no food in it instead
    of guessing. The food list is prompt-cached, photos are downsized to 1092 px, and a declined
    request falls back to another Claude model automatically. Its confidence is Claude's own

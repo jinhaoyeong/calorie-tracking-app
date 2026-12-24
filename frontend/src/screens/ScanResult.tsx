@@ -4,9 +4,9 @@ import { BottomSheet } from '../components/BottomSheet';
 import { FoodRowContent } from '../components/FoodRow';
 import { LogFood } from '../components/LogFood';
 import type { PredictResult } from '../lib/api';
-import { findFood, isVisible, searchFoods } from '../lib/foods';
-import { formatConfidence } from '../lib/format';
-import type { MealType } from '../lib/types';
+import { isVisible, resolveFood, searchFoods } from '../lib/foods';
+import { formatConfidence, formatKcal } from '../lib/format';
+import type { Food, MealType } from '../lib/types';
 import { useApp } from '../state/AppState';
 import './ScanResult.css';
 
@@ -19,19 +19,26 @@ interface Props {
   onRetake: () => void;
 }
 
+function scanId(label: string, customFoods: Food[]): string {
+  const resolved = resolveFood(label, customFoods);
+  return resolved.status === 'matched' ? resolved.food.id : label;
+}
+
 export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Props) {
   const { allFoods, customFoods, preferences } = useApp();
   const top = result.predictions[0];
-  const [selectedId, setSelectedId] = useState(top.foodId);
+  const [selectedId, setSelectedId] = useState(() => scanId(top.foodId, customFoods));
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
 
-  const food = findFood(selectedId, customFoods);
-  const prediction = result.predictions.find((p) => p.foodId === selectedId);
+  const resolved = resolveFood(selectedId, customFoods);
+  const food = resolved.status === 'matched' ? resolved.food : undefined;
+  const ambiguous = resolved.status === 'ambiguous' ? resolved.candidates : [];
+  const prediction = result.predictions.find((p) => scanId(p.foodId, customFoods) === selectedId || p.foodId === selectedId);
   const name = food?.name ?? prediction?.name ?? selectedId;
-  const isTop = selectedId === top.foodId;
+  const isTop = selectedId === scanId(top.foodId, customFoods);
   const demo = result.model.mode === 'demo';
-  const alternatives = result.predictions.filter((p) => p.foodId !== selectedId);
+  const alternatives = result.predictions.filter((p) => scanId(p.foodId, customFoods) !== selectedId && p.foodId !== selectedId);
   const lowConfidence = prediction !== undefined && prediction.confidence < result.confidenceThreshold;
   const percent = prediction ? Math.round(prediction.confidence * 100) : 0;
   const pickable = searchFoods(query, allFoods.filter((f) => isVisible(f, preferences.halalOnly)));
@@ -70,6 +77,13 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
             <p className="result__eyebrow">{isTop ? 'Best match' : 'Your choice'}</p>
             <h1 className="result__name">{name}</h1>
             {food?.localName && food.localName !== food.name && <p className="result__local">{food.localName}</p>}
+            {food && (
+              <p className="result__serving">
+                {food.serving.localLabel}
+                {food.serving.grams > 0 && food.category !== 'drinks' ? ` · about ${food.serving.grams} g` : ''}
+                {` · ${formatKcal(food.energyKcal)} kcal`}
+              </p>
+            )}
           </div>
         </div>
 
@@ -109,13 +123,20 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
           <p className="result__alts-title">Not right? Choose another</p>
           <div className="chips chips--scroll">
             {alternatives.map((alt) => {
+              const altId = scanId(alt.foodId, customFoods);
               return (
-                <button key={alt.foodId} type="button" className="chip" onClick={() => setSelectedId(alt.foodId)}>
+                <button key={alt.foodId} type="button" className="chip" onClick={() => setSelectedId(altId)}>
                   {alt.name}
                   <span className="chip__meta num">{formatConfidence(alt.confidence)}</span>
                 </button>
               );
             })}
+            {ambiguous.map((candidate) => (
+              <button key={candidate.id} type="button" className="chip" onClick={() => setSelectedId(candidate.id)}>
+                {candidate.name}
+                <span className="chip__meta num">{formatKcal(candidate.energyKcal)} kcal</span>
+              </button>
+            ))}
             <button type="button" className="chip" onClick={() => setPicking(true)}>
               <MagnifyingGlass size={16} weight="bold" /> Other food
             </button>
@@ -134,6 +155,14 @@ export function ScanResult({ photoUrl, photo, result, date, meal, onRetake }: Pr
               photo={photo}
               initialAddons={prediction?.addons}
             />
+          </div>
+        ) : ambiguous.length > 0 ? (
+          <div className="notice notice--warning result__missing" role="status">
+            <Warning size={20} weight="fill" />
+            <span>
+              <strong>“{name}” matches more than one food.</strong> Pick the dish you actually have so the serving and
+              calories are right.
+            </span>
           </div>
         ) : (
           <div className="notice notice--danger result__missing" role="alert">
