@@ -91,6 +91,44 @@ export function findFood(id: string, customFoods: Food[] = []): Food | undefined
   return foodsById.get(id) ?? customFoods.find((food) => food.id === id);
 }
 
+const normaliseLabel = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export type FoodResolution =
+  | { status: 'matched'; food: Food }
+  | { status: 'ambiguous'; candidates: Food[] }
+  | { status: 'unknown' };
+
+const foodsByLabel = (() => {
+  const index = new Map<string, Food[]>();
+  for (const food of FOODS) {
+    for (const label of [food.id, food.name, food.localName, ...food.aliases]) {
+      const key = normaliseLabel(label);
+      if (!key) continue;
+      const bucket = index.get(key) ?? [];
+      if (!bucket.some((item) => item.id === food.id)) bucket.push(food);
+      index.set(key, bucket);
+    }
+  }
+  return index;
+})();
+
+/**
+ * Maps a scan label (id, English name, Malay name or alias) onto the nutrition table.
+ * Ambiguous labels such as "pau" stay unresolved so the user can pick the right dish.
+ */
+export function resolveFood(label: string, customFoods: Food[] = []): FoodResolution {
+  const query = label.trim();
+  if (!query) return { status: 'unknown' };
+  const exact = findFood(query, customFoods);
+  if (exact) return { status: 'matched', food: exact };
+  const custom = customFoods.find((food) => normaliseLabel(food.name) === normaliseLabel(query));
+  if (custom) return { status: 'matched', food: custom };
+  const matches = foodsByLabel.get(normaliseLabel(query)) ?? [];
+  if (matches.length === 1) return { status: 'matched', food: matches[0] };
+  if (matches.length > 1) return { status: 'ambiguous', candidates: matches };
+  return { status: 'unknown' };
+}
+
 export function addonsFor(food: Food): Addon[] {
   return food.addonIds.map((id) => addonsById.get(id)).filter((addon): addon is Addon => Boolean(addon));
 }

@@ -74,6 +74,8 @@ def test_predict_jpeg_returns_ranked_top3_with_nutrition(client):
     assert {p["food_id"] for p in predictions} <= SUPPORTED
 
     assert body["nutrition"]["id"] == predictions[0]["food_id"]
+    assert body["serving"]["food_id"] == predictions[0]["food_id"]
+    assert body["serving"]["energy_kcal"] == body["nutrition"]["energy_kcal"]
     assert body["low_confidence"] == (confidences[0] < body["confidence_threshold"])
     assert body["model"]["mode"] == "demo"
     assert body["inference_ms"] >= 0

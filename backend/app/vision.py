@@ -64,6 +64,17 @@ def build_prompt(nutrition: NutritionDatabase) -> str:
         if food["local_name"] != food["name"]:
             line += f" ({food['local_name']})"
         line += f". {food['description']}."
+        serving = food.get("serving") or {}
+        if serving.get("local_label"):
+            line += f" Serving: {serving['local_label']}"
+            if serving.get("label") and serving["label"] != serving["local_label"]:
+                line += f" ({serving['label']})"
+            if serving.get("grams"):
+                line += f", about {serving['grams']} g"
+            line += "."
+        aliases = [alias for alias in food.get("aliases") or [] if alias]
+        if aliases:
+            line += f" Also called: {', '.join(aliases)}."
         if food.get("addons"):
             line += f" Add-ons: {', '.join(food['addons'])}."
         foods.append(line)
@@ -194,13 +205,18 @@ class ClaudeClassifier:
     def parse(self, answer: dict[str, Any]) -> list[Prediction]:
         predictions: list[Prediction] = []
         for match in answer["matches"] if answer["contains_food"] else []:
-            food = self.nutrition.get(match["food_id"])
-            if food is None or any(p.food_id == food["id"] for p in predictions):
+            resolved = self.nutrition.resolve(str(match["food_id"]))
+            if resolved.status == "unknown":
                 continue
-            allowed = food.get("addons", [])
-            addons = tuple(addon for addon in dict.fromkeys(match["addons"]) if addon in allowed)
+            # Ambiguous labels stay unresolved so the app can ask which dish was meant.
+            food_id = resolved.food_id if resolved.status == "matched" else str(match["food_id"]).strip()
+            if any(p.food_id == food_id for p in predictions):
+                continue
+            food = resolved.food
+            allowed = food.get("addons", []) if food else []
+            addons = tuple(addon for addon in dict.fromkeys(match.get("addons") or []) if addon in allowed)
             confidence = min(max(float(match["confidence"]), 0.0), 1.0)
-            predictions.append(Prediction(food["id"], confidence, addons))
+            predictions.append(Prediction(food_id, confidence, addons))
         if not predictions:
             raise RecognitionError(
                 422, "no_food_detected", "No food found in this photo. Fit the dish inside the frame and try again."

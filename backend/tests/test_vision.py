@@ -125,6 +125,8 @@ def test_claude_request_sends_a_downsized_photo_and_a_cached_food_list(settings,
     system = request["system"][0]
     assert system["cache_control"] == {"type": "ephemeral"}
     assert "nasi_lemak: Nasi lemak (Nasi lemak biasa)" in system["text"]
+    assert "Also called: coconut rice, nasi lemak bungkus." in system["text"]
+    assert "Serving: 1 bungkus (1 packet), about 200 g." in system["text"]
     assert "Add-ons: kuah_dhal, kuah_kari, sambal." in system["text"]
 
     schema = request["output_config"]["format"]["schema"]

@@ -6,6 +6,8 @@ export interface PredictionScore {
   confidence: number;
   /** Add-ons seen on the plate with this dish (Claude vision only). */
   addons: string[];
+  match?: 'matched' | 'ambiguous' | 'unknown';
+  candidates?: { foodId: string; name: string }[];
 }
 
 export interface ModelSummary {
@@ -30,7 +32,14 @@ export interface Health {
 }
 
 interface RawPredict {
-  predictions: { food_id: string; name: string; confidence: number; addons?: string[] }[];
+  predictions: {
+    food_id: string;
+    name: string;
+    confidence: number;
+    addons?: string[];
+    match?: 'matched' | 'ambiguous' | 'unknown';
+    candidates?: { food_id: string; name: string }[];
+  }[];
   low_confidence: boolean;
   confidence_threshold: number;
   model: ModelSummary;
@@ -86,6 +95,8 @@ export async function predictDish(image: Blob, signal?: AbortSignal): Promise<Pr
       name: p.name,
       confidence: p.confidence,
       addons: p.addons ?? [],
+      match: p.match,
+      candidates: (p.candidates ?? []).map((candidate) => ({ foodId: candidate.food_id, name: candidate.name })),
     })),
     lowConfidence: body.low_confidence,
     confidenceThreshold: body.confidence_threshold,

@@ -86,22 +86,36 @@ def create_app(
             min_side=settings.min_image_side,
         )
         ranked, inference_ms = await run_in_threadpool(_timed_predict, classifier, picture)
+        ranked = [_canonical_prediction(nutrition, prediction) for prediction in ranked]
 
         top = ranked[0]
-        return {
-            "predictions": [
+        match = nutrition.resolve(top.food_id)
+        nutrition_entry = match.food
+        serving = nutrition.serving_nutrition(top.food_id, top.addons) if nutrition_entry else None
+        predictions = []
+        for prediction in ranked[:TOP_K]:
+            resolved = nutrition.resolve(prediction.food_id)
+            predictions.append(
                 {
-                    "food_id": p.food_id,
-                    "name": nutrition.name_for(p.food_id),
-                    "confidence": round(p.confidence, 4),
-                    "addons": list(p.addons),
+                    "food_id": prediction.food_id,
+                    "name": nutrition.name_for(prediction.food_id),
+                    "confidence": round(prediction.confidence, 4),
+                    "addons": list(prediction.addons),
+                    "match": resolved.status,
+                    "candidates": (
+                        [{"food_id": food["id"], "name": food["name"]} for food in resolved.candidates]
+                        if resolved.status == "ambiguous"
+                        else []
+                    ),
                 }
-                for p in ranked[:TOP_K]
-            ],
+            )
+        return {
+            "predictions": predictions,
             "low_confidence": top.confidence < settings.confidence_threshold,
             "confidence_threshold": settings.confidence_threshold,
-            # None when the predicted class has no entry in the nutrition database.
-            "nutrition": nutrition.get(top.food_id),
+            # None when the predicted class has no unique entry in the nutrition database.
+            "nutrition": nutrition_entry,
+            "serving": serving,
             "model": {
                 "name": classifier.info.name,
                 "architecture": classifier.info.architecture,
@@ -131,6 +145,16 @@ def _timed_predict(classifier: Classifier, picture: Image.Image) -> tuple[list[P
     started = time.perf_counter()
     ranked = classifier.predict(picture)
     return ranked, (time.perf_counter() - started) * 1000
+
+
+def _canonical_prediction(nutrition: NutritionDatabase, prediction: Prediction) -> Prediction:
+    """Rewrite a unique name or alias to the database id so calories come from that food."""
+    match = nutrition.resolve(prediction.food_id)
+    if match.status != "matched" or match.food is None:
+        return prediction
+    allowed = set(match.food.get("addons") or [])
+    addons = tuple(addon for addon in prediction.addons if addon in allowed)
+    return Prediction(match.food["id"], prediction.confidence, addons)
 
 
 def _mount_frontend(app: FastAPI, dist: Path) -> None:
