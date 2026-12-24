@@ -323,7 +323,7 @@ export function Scan() {
             </Link>
           </div>
           <button type="button" className="camera__supported" onClick={() => setShowList(true)}>
-            Recognises {known.length} Malaysian foods · View list
+            Recognises {known.length} Malaysian dishes and other foods · View list
           </button>
           <p className="camera__privacy">
             {viaClaude
@@ -340,7 +340,7 @@ export function Scan() {
         <BottomSheet title="Foods the camera knows" onClose={() => setShowList(false)}>
           <p className="sheet-lede">
             {known.length < FOODS.length
-              ? `For anything else, search all ${FOODS.length} foods or use quick add.`
+              ? `The camera can also name ice cream, burgers and other foods. Search all ${FOODS.length} foods or use quick add.`
               : 'For your own foods, use search or quick add.'}
           </p>
           <ul className="card list">

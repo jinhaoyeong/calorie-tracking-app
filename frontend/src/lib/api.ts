@@ -30,6 +30,16 @@ export interface MealName {
   supported: boolean;
 }
 
+export interface OpenFoodMatch {
+  foodId: string;
+  name: string;
+  foodType: string;
+  flavor: string | null;
+  brand: string | null;
+  confidence: number;
+  reason: string;
+}
+
 export interface PredictResult {
   predictions: PredictionScore[];
   lowConfidence: boolean;
@@ -39,9 +49,11 @@ export interface PredictResult {
   disclaimer: string;
   parts: DetectedPart[];
   meal: MealName | null;
+  openFood: OpenFoodMatch | null;
   partKcal: number | null;
   partNote: string | null;
   partNutrition: { energyKcal: number; carbohydrateG: number; proteinG: number; fatG: number } | null;
+  caloriesUnknown: boolean;
 }
 
 export interface Health {
@@ -67,11 +79,20 @@ interface RawPredict {
     note: string;
   }[];
   meal?: { food_id: string | null; reason: string; supported: boolean };
+  open_food?: {
+    food_id: string;
+    name: string;
+    food_type: string;
+    flavor: string | null;
+    brand: string | null;
+    confidence: number;
+    reason: string;
+  } | null;
   part_nutrition?: {
-    energy_kcal: number;
-    carbohydrate_g: number;
-    protein_g: number;
-    fat_g: number;
+    energy_kcal: number | null;
+    carbohydrate_g: number | null;
+    protein_g: number | null;
+    fat_g: number | null;
     note: string;
   } | null;
 }
@@ -142,16 +163,29 @@ export async function predictDish(image: Blob, signal?: AbortSignal): Promise<Pr
     meal: body.meal
       ? { foodId: body.meal.food_id, reason: body.meal.reason, supported: body.meal.supported }
       : null,
-    partKcal: body.part_nutrition?.energy_kcal ?? null,
-    partNote: body.part_nutrition?.note ?? null,
-    partNutrition: body.part_nutrition
+    openFood: body.open_food
       ? {
-          energyKcal: body.part_nutrition.energy_kcal,
-          carbohydrateG: body.part_nutrition.carbohydrate_g,
-          proteinG: body.part_nutrition.protein_g,
-          fatG: body.part_nutrition.fat_g,
+          foodId: body.open_food.food_id,
+          name: body.open_food.name,
+          foodType: body.open_food.food_type,
+          flavor: body.open_food.flavor,
+          brand: body.open_food.brand,
+          confidence: body.open_food.confidence,
+          reason: body.open_food.reason,
         }
       : null,
+    partKcal: body.part_nutrition?.energy_kcal ?? null,
+    partNote: body.part_nutrition?.note ?? null,
+    partNutrition:
+      body.part_nutrition && body.part_nutrition.energy_kcal != null
+        ? {
+            energyKcal: body.part_nutrition.energy_kcal,
+            carbohydrateG: body.part_nutrition.carbohydrate_g ?? 0,
+            proteinG: body.part_nutrition.protein_g ?? 0,
+            fatG: body.part_nutrition.fat_g ?? 0,
+          }
+        : null,
+    caloriesUnknown: Boolean(body.open_food) && (body.part_nutrition?.energy_kcal == null),
   };
 }
 

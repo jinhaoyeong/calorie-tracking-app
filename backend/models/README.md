@@ -20,6 +20,10 @@ The shipped weights are a MobileNetV3-Large fine-tuned on freely licensed Wikime
 photos of the ten scan classes. Training notes and the held-out split are in
 [`TRAINING.md`](TRAINING.md). Photo credits are summarised in [`DATA.md`](DATA.md).
 
+Foods outside those ten dishes are named by `imagenet_mobilenet_v3.onnx`, a general
+ImageNet MobileNetV3-Large export, plus flavour colour and OCR. Brand names are used
+only when the text is readable. Install Tesseract (`tesseract-ocr`) for brand reading.
+
 ## model_config.json
 
 ```json

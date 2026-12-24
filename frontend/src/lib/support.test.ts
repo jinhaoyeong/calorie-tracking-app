@@ -78,7 +78,8 @@ describe('food database', () => {
     expect(searchFoods('kopi o')[0].id).toBe('kopi_o');
     expect(searchFoods('teh').map((f) => f.id)).toEqual(expect.arrayContaining(['teh_tarik', 'teh_o', 'teh_o_ais_limau']));
     expect(searchFoods('')).toHaveLength(FOODS.length);
-    expect(searchFoods('pizza')).toEqual([]);
+    expect(searchFoods('pizza')[0].id).toBe('pizza');
+    expect(searchFoods('xyzzy')).toEqual([]);
   });
 
   it('can hide food that usually contains pork', () => {

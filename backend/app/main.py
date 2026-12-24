@@ -25,6 +25,7 @@ from .components import ComponentDetector, meal_nutrition, name_meal
 from .config import Settings, load_settings
 from .imaging import ImageRejected, decode_upload
 from .nutrition import NutritionDatabase
+from .open_food import OpenFoodIdentifier, OpenFoodMatch
 from .vision import ClaudeClassifier
 
 logging.basicConfig(level=logging.INFO)
@@ -46,6 +47,7 @@ def create_app(
     nutrition = nutrition or NutritionDatabase.from_file(settings.foods_path)
     classifier = classifier or select_classifier(settings, nutrition)
     components = ComponentDetector(settings.model_dir)
+    open_food = OpenFoodIdentifier(settings.model_dir)
 
     app = FastAPI(title="Pinggan API", version="0.1.0")
     if settings.cors_origins:
@@ -94,6 +96,16 @@ def create_app(
             ranked[0].food_id if ranked else None,
             ranked[0].confidence if ranked else 0.0,
         )
+        opened = await run_in_threadpool(open_food.identify, picture)
+        if _use_open_food(opened, named, ranked[0].confidence if ranked else 0.0, parts):
+            return _open_food_response(
+                opened,
+                ranked,
+                nutrition,
+                classifier,
+                settings,
+                inference_ms,
+            )
         if named["food_id"] == "nasi_goreng":
             parts = [part for part in parts if part.id in {"rice", "cucumber"}]
         if named["food_id"] == "rendang":
@@ -126,6 +138,7 @@ def create_app(
             "confidence_threshold": settings.confidence_threshold,
             "parts": [part.as_dict() for part in parts],
             "meal": named,
+            "open_food": None,
             # Part servings when parts were seen; otherwise the named dish serving.
             "nutrition": meal_nutrition_payload,
             "part_nutrition": meal_nutrition_payload,
@@ -152,6 +165,93 @@ def select_classifier(settings: Settings, nutrition: NutritionDatabase) -> Class
         log.info("Recognising dishes with Claude (%s).", settings.claude_model)
         return ClaudeClassifier(nutrition, model=settings.claude_model)
     return load_classifier(settings.model_dir, nutrition.scan_ids)
+
+
+MALAYSIAN_STAPLES = {"rice", "noodles", "flatbread", "satay", "rendang"}
+
+
+def _use_open_food(
+    opened: OpenFoodMatch | None,
+    named: dict,
+    dish_confidence: float,
+    parts: list,
+) -> bool:
+    """Keep a supported Malaysian meal unless the photo is clearly another food."""
+    if opened is None:
+        return False
+    staple = any(part.id in MALAYSIAN_STAPLES for part in parts)
+    if named.get("supported") and staple and dish_confidence >= 0.55 and opened.confidence < 0.85:
+        return False
+    if named.get("supported") and named.get("food_id") in {"nasi_lemak", "satay", "laksa", "chicken_rice", "nasi_goreng"}:
+        if opened.food_type not in {"ice cream", "cheeseburger", "hot dog", "pizza"}:
+            return False
+        if opened.confidence < 0.50:
+            return False
+    return True
+
+
+def _open_food_response(opened, ranked, nutrition, classifier, settings, inference_ms):
+    dish = nutrition.get(opened.food_id)
+    if dish is None:
+        nutrition_payload = {
+            "basis": "unknown",
+            "amount_measured": False,
+            "note": "Calories are unknown because this item is not in the nutrition table.",
+            "energy_kcal": None,
+            "carbohydrate_g": None,
+            "protein_g": None,
+            "fat_g": None,
+        }
+    else:
+        nutrition_payload = dict(dish)
+        nutrition_payload["basis"] = "dish_serving"
+        nutrition_payload["amount_measured"] = False
+        nutrition_payload["note"] = (
+            "Calories are for a standard serving of the identified food. "
+            "The photo does not measure the portion."
+        )
+    predictions = [
+        {
+            "food_id": opened.food_id,
+            "name": opened.name,
+            "confidence": round(opened.confidence, 4),
+            "addons": [],
+        }
+    ]
+    for item in ranked:
+        if item.food_id == opened.food_id:
+            continue
+        predictions.append(
+            {
+                "food_id": item.food_id,
+                "name": nutrition.name_for(item.food_id),
+                "confidence": round(item.confidence, 4),
+                "addons": list(item.addons),
+            }
+        )
+        if len(predictions) >= TOP_K:
+            break
+    return {
+        "predictions": predictions,
+        "low_confidence": opened.confidence < settings.confidence_threshold,
+        "confidence_threshold": settings.confidence_threshold,
+        "parts": [],
+        "meal": {
+            "food_id": opened.food_id,
+            "reason": opened.reason,
+            "supported": True,
+        },
+        "open_food": opened.as_dict(),
+        "nutrition": nutrition_payload,
+        "part_nutrition": nutrition_payload,
+        "model": {
+            "name": classifier.info.name,
+            "architecture": classifier.info.architecture,
+            "mode": classifier.info.mode,
+        },
+        "inference_ms": round(inference_ms, 1),
+        "disclaimer": DISCLAIMER,
+    }
 
 
 def _prefer_named(ranked: list[Prediction], food_id: str) -> list[Prediction]:

@@ -1,5 +1,5 @@
 {
-  "version": "2026.11",
+  "version": "2026.12",
   "basis": "Energy and macronutrients per standard serving. Reference values compiled for the prototype from published Malaysian and regional food-composition figures; each entry should be checked against the Malaysian Food Composition Database (MyFCD) before final evaluation.",
   "source_url": "https://myfcd.moh.gov.my/",
   "categories": [
@@ -1211,6 +1211,143 @@
         "abc",
         "air batu campur"
       ]
+    },
+    {
+      "id": "ice_cream",
+      "name": "Ice cream",
+      "local_name": "Ais krim",
+      "description": "Ice cream, flavour not specified",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 140,
+      "carbohydrate_g": 16,
+      "protein_g": 2.5,
+      "fat_g": 7.3,
+      "aliases": ["ais krim", "icecream"]
+    },
+    {
+      "id": "chocolate_ice_cream",
+      "name": "Chocolate ice cream",
+      "local_name": "Ais krim coklat",
+      "description": "Chocolate ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 140,
+      "carbohydrate_g": 16,
+      "protein_g": 2.5,
+      "fat_g": 7.3,
+      "aliases": ["chocolate ice cream", "ais krim coklat"]
+    },
+    {
+      "id": "strawberry_ice_cream",
+      "name": "Strawberry ice cream",
+      "local_name": "Ais krim strawberi",
+      "description": "Strawberry ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 128,
+      "carbohydrate_g": 18,
+      "protein_g": 2,
+      "fat_g": 5.3,
+      "aliases": ["strawberry ice cream", "ais krim strawberi"]
+    },
+    {
+      "id": "vanilla_ice_cream",
+      "name": "Vanilla ice cream",
+      "local_name": "Ais krim vanila",
+      "description": "Vanilla ice cream",
+      "category": "dessert",
+      "serving": {
+        "label": "1 scoop",
+        "local_label": "1 scoop",
+        "grams": 66
+      },
+      "energy_kcal": 137,
+      "carbohydrate_g": 16,
+      "protein_g": 2.3,
+      "fat_g": 7,
+      "aliases": ["vanilla ice cream", "ais krim vanila"]
+    },
+    {
+      "id": "hamburger",
+      "name": "Hamburger",
+      "local_name": "Hamburger",
+      "description": "Beef hamburger with bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 burger",
+        "local_label": "1 burger",
+        "grams": 110
+      },
+      "energy_kcal": 271,
+      "carbohydrate_g": 30,
+      "protein_g": 13,
+      "fat_g": 11,
+      "pork": false,
+      "aliases": ["burger", "beef burger"]
+    },
+    {
+      "id": "cheeseburger",
+      "name": "Cheeseburger",
+      "local_name": "Cheeseburger",
+      "description": "Cheeseburger with bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 burger",
+        "local_label": "1 burger",
+        "grams": 120
+      },
+      "energy_kcal": 305,
+      "carbohydrate_g": 32,
+      "protein_g": 15,
+      "fat_g": 13,
+      "aliases": ["cheese burger"]
+    },
+    {
+      "id": "pizza",
+      "name": "Pizza",
+      "local_name": "Pizza",
+      "description": "Cheese pizza, one slice",
+      "category": "mains",
+      "serving": {
+        "label": "1 slice",
+        "local_label": "1 slice",
+        "grams": 107
+      },
+      "energy_kcal": 285,
+      "carbohydrate_g": 36,
+      "protein_g": 12,
+      "fat_g": 10.3,
+      "aliases": ["pizza slice"]
+    },
+    {
+      "id": "hot_dog",
+      "name": "Hot dog",
+      "local_name": "Hot dog",
+      "description": "Hot dog in a bun",
+      "category": "mains",
+      "serving": {
+        "label": "1 hot dog",
+        "local_label": "1 hot dog",
+        "grams": 98
+      },
+      "energy_kcal": 290,
+      "carbohydrate_g": 22,
+      "protein_g": 11,
+      "fat_g": 17.6,
+      "aliases": ["hotdog"]
     },
     {
       "id": "bubur_cha_cha",
