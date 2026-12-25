@@ -278,7 +278,7 @@ class ComponentDetector:
 def _is_flat(image: Image.Image) -> bool:
     sample = image.convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)
     arr = np.asarray(sample, dtype=np.float32)
-    return float(arr.std()) < 8.0
+    return float(arr.std(axis=(0, 1)).mean()) < 8.0
 
 
 def visual_scores(image: Image.Image) -> dict[str, float]:

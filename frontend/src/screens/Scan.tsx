@@ -340,7 +340,7 @@ export function Scan() {
         <BottomSheet title="Foods the camera knows" onClose={() => setShowList(false)}>
           <p className="sheet-lede">
             {known.length < FOODS.length
-              ? `The camera also names foods outside this list, including cendol, ais kacang, durian, pisang goreng, pasta and ice cream. Search all ${FOODS.length} foods or use quick add.`
+              ? `The camera also names foods outside this list, including fruit, drinks, snacks, desserts, pasta, ice cream and extra Malaysian dishes. Search all ${FOODS.length} foods or use quick add.`
               : 'For your own foods, use search or quick add.'}
           </p>
           <ul className="card list">

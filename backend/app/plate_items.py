@@ -336,4 +336,5 @@ def _blobs(mask: np.ndarray, min_px: int) -> list[dict[str, Any]]:
 
 def _is_flat(image: Image.Image) -> bool:
     sample = image.convert("RGB").resize((32, 32), Image.Resampling.BILINEAR)
-    return float(np.asarray(sample, dtype=np.float32).std()) < 8.0
+    arr = np.asarray(sample, dtype=np.float32)
+    return float(arr.std(axis=(0, 1)).mean()) < 8.0
