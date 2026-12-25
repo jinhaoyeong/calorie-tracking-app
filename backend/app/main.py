@@ -106,6 +106,16 @@ def create_app(
             opened.food_id if opened else None,
             opened.confidence if opened else 0.0,
         )
+        # A confident single food should not be split into a mixed plate.
+        if opened and opened.confidence >= 0.55 and _use_open_food(opened, named, ranked[0].confidence if ranked else 0.0, parts):
+            return _open_food_response(
+                opened,
+                ranked,
+                nutrition,
+                classifier,
+                settings,
+                inference_ms,
+            )
         if list_separately:
             return _mixed_plate_response(items, ranked, nutrition, classifier, settings, inference_ms)
         if _use_open_food(opened, named, ranked[0].confidence if ranked else 0.0, parts):
@@ -160,7 +170,13 @@ def create_app(
             ][:TOP_K]
         return {
             "predictions": predictions,
-            "low_confidence": (not named["supported"]) or top.confidence < settings.confidence_threshold or (bool(parts) and not named["supported"]),
+            "low_confidence": (
+                top.confidence < settings.confidence_threshold
+                or (
+                    classifier.info.mode != "claude"
+                    and ((not named["supported"]) or (bool(parts) and not named["supported"]))
+                )
+            ),
             "confidence_threshold": settings.confidence_threshold,
             "parts": [part.as_dict() for part in parts],
             "meal": named,
@@ -194,6 +210,28 @@ def select_classifier(settings: Settings, nutrition: NutritionDatabase) -> Class
 
 
 MALAYSIAN_STAPLES = {"rice", "noodles", "flatbread", "satay", "rendang"}
+TEN_DISHES = {
+    "nasi_lemak",
+    "roti_canai",
+    "chicken_rice",
+    "char_kuey_teow",
+    "mee_goreng_mamak",
+    "nasi_goreng",
+    "laksa",
+    "satay",
+    "rendang",
+    "thosai",
+}
+MALAYSIAN_EXTRAS = {
+    "cendol",
+    "ais_kacang",
+    "nasi_kerabu",
+    "nasi_kandar",
+    "murtabak",
+    "hokkien_mee",
+    "pisang_goreng",
+    "durian",
+}
 
 
 def _use_open_food(
@@ -205,28 +243,124 @@ def _use_open_food(
     """Keep a supported Malaysian meal unless the photo is clearly another food."""
     if opened is None:
         return False
+    from .wide_food import IMAGENET_SAFE_IDS, OCR_SAFE_IDS
+
     staple = any(part.id in MALAYSIAN_STAPLES for part in parts)
     # Pasta and other open foods must win over a noodle part. Aglio olio is not mee goreng.
     if opened.food_type in {"pasta", "aglio olio", "char siew pasta", "char siew aglio olio", "char siew"}:
         return True
+    supported_dish = bool(named.get("supported") and named.get("food_id") in TEN_DISHES)
+    staple_ids = {part.id for part in parts}
+    rice_meal = bool(staple_ids & {"rice", "noodles"})
+    plated = bool(staple_ids & {"rice", "noodles", "flatbread", "thosai", "satay", "rendang"})
+    decisive_meal = supported_dish and rice_meal and dish_confidence >= 0.85
+    fruit = opened.food_id in {
+        "pisang", "oren", "epal", "nanas", "strawberi", "limau", "mangga", "tembikai", "pear", "kiwi", "anggur",
+    }
+    # A decisive rice meal stays rice. A roti canai photo must not become fruit.
+    if decisive_meal and (fruit or opened.food_id in {"salad", "telur_dadar", "tomato"} or opened.food_type == "ice cream"):
+        return False
+    if named.get("food_id") == "roti_canai" and dish_confidence >= 0.55 and fruit:
+        return False
+    if opened.food_id in {"salad", "tomato", "betik", "wafel"} and dish_confidence >= 0.40:
+        return False
+    # An omelette can be mistaken for thosai. A rice plate stays a rice plate.
+    if opened.food_id == "telur_dadar" and dish_confidence >= 0.40 and rice_meal:
+        return False
+    if (
+        opened.food_id == "telur_dadar"
+        and supported_dish
+        and dish_confidence >= 0.40
+        and named.get("food_id") not in {"thosai", "roti_canai"}
+    ):
+        return False
+    # Onion, chocolate and potato guesses have renamed real Malaysian plates.
+    if supported_dish and opened.food_id in {"bawang", "coklat", "kentang"}:
+        return False
+    if supported_dish and opened.food_id == "tembikai" and rice_meal and dish_confidence >= 0.60:
+        return False
+    if opened.food_id == "tembikai" and opened.confidence >= 0.70 and dish_confidence < 0.85:
+        return True
+    if opened.food_type == "ice cream" and opened.confidence >= 0.70 and dish_confidence < 0.85:
+        return True
+    if supported_dish and opened.food_type == "ice cream" and dish_confidence >= 0.45:
+        return False
+    if opened.food_id in {"roti_putih", "donut", "croissant", "muffin", "biskut", "roti_bakar"} and opened.confidence >= 0.64:
+        if named.get("food_id") != "roti_canai" or opened.confidence >= 0.70:
+            if named.get("food_id") == "roti_canai" and opened.food_id != "croissant":
+                return False
+            return True
+    # A clear fruit, drink or snack may replace a weak or unsupported dish guess.
+    if fruit and opened.confidence >= 0.30 and (dish_confidence < 0.85 or not rice_meal):
+        return True
+    if opened.food_id in IMAGENET_SAFE_IDS and opened.confidence >= 0.55 and (not rice_meal or dish_confidence < 0.85):
+        return True
+    if opened.confidence >= 0.64 and dish_confidence < 0.80:
+        return True
+    # A colour guess must not rename nasi lemak, satay, laksa or the other trained dishes.
+    if supported_dish and dish_confidence >= 0.55:
+        if opened.food_id in MALAYSIAN_EXTRAS and opened.confidence >= 0.70:
+            return True
+        if opened.food_type in {"cheeseburger", "hot dog", "pizza"} and opened.confidence >= 0.55:
+            return True
+        if opened.food_id in {"roti_john", "sushi", "sandwich", "teh_tarik", "cendol"} and opened.confidence >= 0.64:
+            return True
+        if "photo text says" in (opened.reason or "") and opened.food_id in OCR_SAFE_IDS:
+            return True
+        return False
+    if opened.food_id in IMAGENET_SAFE_IDS or opened.food_id in OCR_SAFE_IDS or opened.food_id in MALAYSIAN_EXTRAS:
+        return True
     if opened.food_id in {
-        "cendol",
-        "ais_kacang",
-        "nasi_kerabu",
-        "nasi_kandar",
-        "murtabak",
-        "hokkien_mee",
-        "pisang_goreng",
-        "durian",
+        "tembikai",
+        "mangga",
+        "kopi_o",
+        "karipap",
+        "cake_slice",
+        "teh_tarik",
+        "milo_ais",
+        "jus_oren",
+        "donut",
+        "popcorn",
+        "french_fries",
+        "sushi",
+        "roti_bakar",
+        "telur_dadar",
+        "ayam_goreng",
+        "croissant",
+        "biskut",
+        "coklat",
+        "kelapa",
+        "sandwich",
+        "roti_john",
+        "penkek",
+        "nasi_briyani",
+        "ramen",
+        "samosa",
+        "popiah",
+        "wafel",
+        "muffin",
+        "yogurt",
+        "tomato",
+        "avokado",
+        "betik",
+        "salad",
+        "sup_ayam",
+        "nasi_putih",
+        "pear",
+        "roti_putih",
+        "kiwi",
+        "kentang",
+        "kubis",
+        "lobak_merah",
+        "bawang",
+        "keju",
+        "susu",
+        "kelapa",
+        "cendawan",
     }:
         return True
     if named.get("supported") and staple and dish_confidence >= 0.55 and opened.confidence < 0.85:
         return False
-    if named.get("supported") and named.get("food_id") in {"nasi_lemak", "satay", "laksa", "chicken_rice", "nasi_goreng"}:
-        if opened.food_type not in {"ice cream", "cheeseburger", "hot dog", "pizza"}:
-            return False
-        if opened.confidence < 0.50:
-            return False
     return True
 
 
